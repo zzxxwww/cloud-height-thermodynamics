@@ -1,0 +1,25 @@
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local portable compiler/tools cache (not part of repo)
+.tools/
+
+# LaTeX build intermediates (keep main.tex, references.bib, and main.pdf)
+latex/*.aux
+latex/*.bbl
+latex/*.bcf
+latex/*.blg
+latex/*.fdb_latexmk
+latex/*.fls
+latex/*.log
+latex/*.out
+latex/*.run.xml
+latex/*.synctex.gz
+latex/*.toc
+latex/*.xdv
+
+# OS artifacts
+.DS_Store
+Thumbs.db
