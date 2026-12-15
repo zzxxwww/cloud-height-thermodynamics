@@ -1,0 +1,101 @@
+# 基于湿空气热力学的云层高度影响因素分析与一维绝热抬升建模
+
+> **《热工基础》课程论文完整复现仓库**（含公开权威探空/地面测云原始数据、一维湿空气热力学求解器、4 幅矢量图表生成代码及双栏中文 LaTeX 论文源码与 PDF）
+
+---
+
+## 一、研究概述
+
+本项目从《热工基础》（工程热力学）第一性原理出发，将大气气块抬升成云过程抽象为**“未饱和湿空气绝热膨胀降温达露点凝结，随后释放汽化潜热维持正浮力继续膨胀”**的准静态热力过程，系统回答**“云层高度（云底离地高度与对流云顶高度）与哪些因素有关”**：
+
+1. **物理自洽的一维热力学模型（零经验凑数参数）**：
+   - 未凝结阶段遵循理想气体混合物定律、热力学第一定律（$\mathrm{d}h = v\,\mathrm{d}p$）与**含湿量（水汽混合比 $r_v$）守恒**，水蒸气分压随总压成比例下降 $e(p) = e_0(p/p_0)$；
+   - 计入水蒸气与液态水比热容差引起的变潜热关系 $L_v(T) = L_{v0} + (c_{pv}-c_l)(T-T_{\mathrm{ref}})$，精确积分 Rankine–Kirchhoff（Clausius–Clapeyron）饱和蒸气压方程；
+   - 在 204 组温湿度工况网格下，第一性原理步进数值解与 **Romps (2017, *JAS*)** 基于 Lambert $W_{-1}$ 分支的精确解析解最大偏差 **$< 0.01\ \mathrm{m}$**；
+   - 越过抬升凝结高度（LCL，理论对流云底）后耦合相变潜热源项积分湿绝热递减率 $\Gamma_m$，并在“对流层 + 对流层顶逆温层”两段式环境大气中闭合求解浮力平衡高度（EL，理论对流云顶）。
+2. **双站全年权威实测对比验证（1,337 次探空 + 1,392 条机场 METAR 测云报文）**：
+   - **成都温江探空站（`CHM00056187`）**：亚热带湿润四川盆地，海拔 $549.0\ \mathrm{m}$，2026 年有效探空 $N=671$ 次，配套成都双流国际机场（`ZUUU`）METAR 实测云高；
+   - **北京南郊探空站（`CHM00054511`）**：温带半干旱季风平原，海拔 $32.5\ \mathrm{m}$，2026 年有效探空 $N=666$ 次，配套北京首都国际机场（`ZBAA`）METAR 实测云高。
+
+---
+
+## 二、核心定量结论速览
+
+| 对比维度 | 成都温江（`CHM00056187`） | 北京南郊（`CHM00054511`） | 热力学物理机制解释 |
+| :--- | :---: | :---: | :--- |
+| 2026 年有效探空样本数 | 671 | 666 | 每日 00 UTC / 12 UTC 常规高空探测 |
+| 全年地表平均相对湿度 $\overline{\mathrm{RH}}_0$ | **78.1%** | **59.4%** | 盆地地形锁水高湿 vs 半干旱季风平原 |
+| 全年平均地表温露差 $\overline{T_0 - T_{d0}}$ | **4.30 K** | **8.89 K** | 温露差直接决定气块达饱和所需绝热降温量 |
+| 全年理论云底 $z_{\mathrm{LCL}}$ 中位数（均值） | **369 m**（545 m） | **938 m**（1106 m） | 北京全年理论云底中位数约为成都的 **2.54 倍** |
+| 冬季 / 夏季 $z_{\mathrm{LCL}}$ 中位数 | **376 m / 374 m** | **1281 m / 674 m** | 成都四季恒定低云；北京冬干高云底、夏湿云底骤降 |
+| 探空检出高湿云层比例（$\mathrm{RH}\ge 87\%$） | **90.8%**（609/671） | **42.8%**（285/666） | 与“蜀犬吠日”和华北多晴空干冷日的气候事实一致 |
+
+---
+
+## 三、仓库目录结构
+
+```text
+cloud-height-thermodynamics/
+├── README.md                                  # 项目说明与复现指南
+├── docs/
+│   ├── outline.md                             # 经审校确认的论文详细大纲
+│   └── writing_log.md                         # 物理纠错、数据校验、建模验证与排版调试记录
+├── data/
+│   ├── raw/                                   # 原始权威观测数据及 SHA-256 校验清单 (manifest.json)
+│   │   ├── igra2-data-format.txt              # NOAA IGRA v2.2 官方数据格式说明
+│   │   ├── CHM00056187-data-beg2026.txt.zip   # NOAA IGRA v2.2 成都温江 2026 原始探空档案
+│   │   ├── CHM00054511-data-beg2026.txt.zip   # NOAA IGRA v2.2 北京南郊 2026 原始探空档案
+│   │   ├── ZUUU_metar_2026.csv                # IEM 成都双流机场 2026 原始 METAR 测云报文
+│   │   └── ZBAA_metar_2026.csv                # IEM 北京首都机场 2026 原始 METAR 测云报文
+│   └── processed/                             # 清洗并统一为离地高度 AGL 的结构化数据表
+│       ├── soundings_2026_summary.csv         # 1337 次探空地面参数与实测云高汇总
+│       ├── soundings_2026_modeled.csv         # 叠加模型精确解、Espy 解、Bolton 解与 EL 诊断结果
+│       ├── table1_representative_cases.csv    # 论文表 1 代表性真实个例数据
+│       └── fig3_selected_profiles.csv         # 论文图 3(a)(b) 所用两条完整实测垂直廓线
+├── scripts/
+│   ├── 01_fetch_data.py                       # 原始数据下载、SHA-256 校验与压高方程插补预处理
+│   ├── 02_thermo_model.py                     # 湿空气绝热抬升核心求解器与 Romps (2017) 交叉检验
+│   └── 03_make_figures.py                     # 生成全部 4 幅矢量 PDF 图与统计摘要
+├── figures/                                   # 模型数值模拟与实测数据绘制的 4 幅高清矢量图
+│   ├── fig1_mechanism.pdf / .png              # 图 1: T-z 热力学相变抬升机理图
+│   ├── fig2_lcl_sensitivity.pdf / .png        # 图 2: T0-RH0 对 LCL 的影响与 Espy 公式误差场
+│   ├── fig3_station_validation.pdf / .png     # 图 3: 成京双站真实探空廓线与全年分季节箱线对比
+│   └── fig4_cloud_top_el.pdf / .png           # 图 4: 环境递减率与地表湿度对云顶 EL 的敏感性
+└── latex/
+    ├── main.tex                               # 中文双栏 LaTeX 论文源码 (ctexart + gbt7714)
+    ├── references.bib                         # 经核实的 8 篇权威参考文献 BibTeX 数据库
+    └── main.pdf                               # 编译生成的最终课程论文 PDF（严格 4–5 页）
+```
+
+---
+
+## 四、一键复现指南
+
+### 1. Python 环境依赖
+仅需 Python 3.9+ 及科学计算基础库 `numpy`、`scipy`、`matplotlib`：
+```bash
+pip install numpy scipy matplotlib
+```
+
+### 2. 重新解析原始数据、运行热力学模型并生成全部图表
+（`data/raw/` 中已完整保存原始压缩包与 SHA-256 校验文件，脚本会自动校验并复用本地原始数据；如需强制重下可删除 `data/raw/` 下对应文件）：
+```bash
+python scripts/01_fetch_data.py
+python scripts/02_thermo_model.py
+python scripts/03_make_figures.py
+```
+
+### 3. 编译 LaTeX 论文
+使用 `xelatex` + `bibtex`（TeX Live / MiKTeX）或 `tectonic` 在 `latex/` 目录下编译：
+```bash
+cd latex
+tectonic main.tex
+# 或使用传统 TeX Live 工具链：
+# xelatex main.tex && bibtex main && xelatex main.tex && xelatex main.tex
+```
+
+---
+
+## 五、权威数据来源声明
+1. **高空探测数据**：NOAA National Centers for Environmental Information (NCEI), *Integrated Global Radiosonde Archive (IGRA) Version 2.2*, DOI: [`10.7289/V5X63K0Q`](https://doi.org/10.7289/V5X63K0Q).
+2. **机场地面测云数据**：Iowa State University, *Iowa Environmental Mesonet (IEM) Global ASOS/METAR Archive* (`https://mesonet.agron.iastate.edu/request/download.phtml`).

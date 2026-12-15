@@ -131,7 +131,7 @@ def make_fig1_mechanism():
     ax.scatter([t_lcl_c], [z_lcl_km], color="#1d4ed8", zorder=6, s=28)
     ax.annotate(
         f"云底 LCL\n($z_{{\\mathrm{{LCL}}}}={z_lcl_km*1000:.0f}\\ \\mathrm{{m}}$)",
-        xy=(t_lcl_c, z_lcl_km), xytext=(5.5, 2.35),
+        xy=(t_lcl_c, z_lcl_km), xytext=(13.5, 3.1),
         fontsize=7.4, color="#1e3a8a",
         arrowprops=dict(arrowstyle="->", color="#1d4ed8", lw=0.85),
     )
