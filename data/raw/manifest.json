@@ -1,0 +1,39 @@
+{
+  "sources": [
+    {
+      "filename": "igra2-data-format.txt",
+      "url": "https://www.ncei.noaa.gov/data/integrated-global-radiosonde-archive/doc/igra2-data-format.txt",
+      "size_bytes": 13740,
+      "sha256": "dfd7b4d2dd18a255477455a7caefd12cb21c30549a1e70cbc3a51db9f41c1dfe",
+      "downloaded_utc": "2026-12-15T14:34:48Z"
+    },
+    {
+      "filename": "CHM00056187-data-beg2026.txt.zip",
+      "url": "https://www.ncei.noaa.gov/data/integrated-global-radiosonde-archive/access/data-y2d/CHM00056187-data-beg2026.txt.zip",
+      "size_bytes": 2303256,
+      "sha256": "934e51390c465b3850bb58781517e9095f165e6d6792f98937941e312f757577",
+      "downloaded_utc": "2026-12-15T14:34:48Z"
+    },
+    {
+      "filename": "ZUUU_metar_2026.csv",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=ZUUU&data=tmpc&data=dwpc&data=relh&data=skyc1&data=skyc2&data=skyc3&data=skyc4&data=skyl1&data=skyl2&data=skyl3&data=skyl4&data=metar&year1=2026&month1=1&day1=1&year2=2026&month2=12&day2=15&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3",
+      "size_bytes": 976293,
+      "sha256": "50b63c00e997e217eec7f9e1645c2295ed7bfb42371f84d6f70dd15a79a1246d",
+      "downloaded_utc": "2026-12-15T14:34:52Z"
+    },
+    {
+      "filename": "CHM00054511-data-beg2026.txt.zip",
+      "url": "https://www.ncei.noaa.gov/data/integrated-global-radiosonde-archive/access/data-y2d/CHM00054511-data-beg2026.txt.zip",
+      "size_bytes": 2698235,
+      "sha256": "447379e632e482b870c479892aee20a8f691ef2231377bfa5a5dde91ac6cdb90",
+      "downloaded_utc": "2026-12-15T14:34:57Z"
+    },
+    {
+      "filename": "ZBAA_metar_2026.csv",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=ZBAA&data=tmpc&data=dwpc&data=relh&data=skyc1&data=skyc2&data=skyc3&data=skyc4&data=skyl1&data=skyl2&data=skyl3&data=skyl4&data=metar&year1=2026&month1=1&day1=1&year2=2026&month2=12&day2=15&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3",
+      "size_bytes": 921360,
+      "sha256": "935e94e0574f3731e4535e0c352447994d37f765414c0d4596d6e150c576d954",
+      "downloaded_utc": "2026-12-15T14:35:09Z"
+    }
+  ]
+}

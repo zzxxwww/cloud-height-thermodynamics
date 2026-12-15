@@ -6,6 +6,9 @@ __pycache__/
 # Local portable compiler/tools cache (not part of repo)
 .tools/
 
+# Uncompressed intermediate full-profile JSON cache (reconstructed directly from data/raw/*.zip)
+data/processed/profiles_2026.json
+
 # LaTeX build intermediates (keep main.tex, references.bib, and main.pdf)
 latex/*.aux
 latex/*.bbl
