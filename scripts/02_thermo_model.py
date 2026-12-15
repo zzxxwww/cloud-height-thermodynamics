@@ -194,11 +194,17 @@ def integrate_two_layer_parcel(
     env_rh_frac: float = 0.50,
     z_max_m: float = 15500.0,
     dz_m: float = 10.0,
+    t_parcel0_k: float = None,
 ):
     """
-    在两段式理想环境大气（0 ~ z_trop 线性递减率 Gamma_e，z_trop 以上平流层逆温 Gamma_strat）中，
-    完整积分气块从地表干绝热抬升 -> LCL（云底） -> 湿绝热潜热释放 -> EL（浮力归零云顶）的全过程。
+    在两段式静力自洽环境大气（地表环境基温 temp0_k，0 ~ z_trop 线性递减率 Gamma_e，
+    z_trop 以上平流层逆温 Gamma_strat）中，积分初始温度为 t_parcel0_k（默认等于 temp0_k，
+    也可显式给定边界层热泡微扰温度）的气块从干绝热抬升 -> LCL（云底） -> 湿绝热潜热释放
+    -> EL（由虚温差 T_vp - T_ve = 0 严格判定的浮力平衡云顶）全过程。
     """
+    if t_parcel0_k is None:
+        t_parcel0_k = temp0_k
+
     z_grid = np.arange(0.0, z_max_m + dz_m, dz_m)
     n = len(z_grid)
 
@@ -210,10 +216,10 @@ def integrate_two_layer_parcel(
     td_parcel = np.zeros(n)
     tv_parcel = np.zeros(n)
 
-    e0, r_v0, _, r_m, c_pm, td0_k = moist_air_properties(p0_pa, temp0_k, rh0_frac)
+    e0, r_v0, _, r_m, c_pm, td0_k = moist_air_properties(p0_pa, t_parcel0_k, rh0_frac)
     x_v0 = e0 / p0_pa
 
-    # 1. 构建静力平衡两段式环境大气廓线
+    # 1. 构建严格基于环境基温 temp0_k 与环境虚温 tv_env 的静力平衡气压场
     t_env[0] = temp0_k
     p_env[0] = p0_pa
     e_env0 = env_rh_frac * float(saturation_vapor_pressure(t_env[0]))
@@ -229,7 +235,6 @@ def integrate_two_layer_parcel(
             t_env[i] = temp0_k - gamma_e * z
         else:
             t_env[i] = t_trop - gamma_s * (z - z_trop_m)
-        # 步进静力平衡 dp/dz = -p g / (R_d T_ve)
         e_ei = env_rh_frac * float(saturation_vapor_pressure(t_env[i]))
         tv_guess = virtual_temperature(t_env[i], p_env[i - 1], e_ei)
         tv_bar = 0.5 * (tv_env[i - 1] + tv_guess)
@@ -237,13 +242,13 @@ def integrate_two_layer_parcel(
         tv_env[i] = virtual_temperature(t_env[i], p_env[i], e_ei)
 
     # 2. 步进积分气块状态（气块处于准静态力学平衡 p_parcel(z) = p_env(z)）
-    t_parcel[0] = temp0_k
+    t_parcel[0] = t_parcel0_k
     td_parcel[0] = td0_k
-    tv_parcel[0] = virtual_temperature(temp0_k, p0_pa, e0)
+    tv_parcel[0] = virtual_temperature(t_parcel0_k, p0_pa, e0)
 
     saturated = (rh0_frac >= 0.9999)
     z_lcl = 0.0 if saturated else None
-    t_lcl = temp0_k if saturated else None
+    t_lcl = t_parcel0_k if saturated else None
 
     for i in range(1, n):
         p_prev, p_cur = p_env[i - 1], p_env[i]
@@ -251,12 +256,10 @@ def integrate_two_layer_parcel(
         tp_prev = t_parcel[i - 1]
 
         if not saturated:
-            # 干绝热: T_cur = T_prev * (p_cur / p_prev)^(R_m / c_pm)
             tp_cur = tp_prev * ((p_cur / p_prev) ** (r_m / c_pm))
             e_cur = x_v0 * p_cur
             es_cur = float(saturation_vapor_pressure(tp_cur))
             if e_cur >= es_cur:
-                # 在本步发生相变凝结，插值求精确 z_lcl
                 e_prev = x_v0 * p_prev
                 es_prev = float(saturation_vapor_pressure(tp_prev))
                 d0 = e_prev - es_prev
@@ -264,7 +267,6 @@ def integrate_two_layer_parcel(
                 frac = -d0 / max(1e-12, d1 - d0)
                 z_lcl = float(z_grid[i - 1] + frac * dz_m)
                 t_lcl = float(tp_prev + frac * (tp_cur - tp_prev))
-                # 剩余 (1 - frac) 步长按湿绝热积分
                 rem_dz = (1.0 - frac) * dz_m
                 gm = moist_adiabatic_lapse_rate(t_lcl, p_prev + frac * dp)
                 tp_cur = t_lcl - gm * rem_dz
@@ -277,8 +279,6 @@ def integrate_two_layer_parcel(
                 tv_parcel[i] = virtual_temperature(tp_cur, p_cur, e_cur)
             t_parcel[i] = tp_cur
         else:
-            # 饱和湿绝热（二阶中点 RK2，按精确气压微元 dp 积分 dT/dp）
-            # dT/dp = (R_d T + L_v r_s) / (p * (c_pd + r_s c_pv + L_v^2 r_s (eps + r_s)/(R_d T^2)))
             def dtdp_moist(tk, ppa):
                 es_loc = min(0.95 * ppa, float(saturation_vapor_pressure(tk)))
                 rs_loc = EPS * es_loc / max(1.0, ppa - es_loc)
@@ -300,34 +300,31 @@ def integrate_two_layer_parcel(
             td_parcel[i] = tp_cur
             tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_cur)
 
-    # 3. 诊断自由对流高度 LFC 与云顶平衡高度 EL
-    # 使用气块与环境虚温差 B_T = T_vp - T_ve 判断正负浮力
+    # 3. 严格依据虚温差 B_T = T_vp - T_ve 诊断云底上方正浮力区 [LFC, EL]
     buoy_dt = tv_parcel - tv_env
-    # 为赋予地表热泡初始微扰抬升（如边界层热泡 +0.5 K），若地表持平允许起始微正浮力检测
     z_lfc = None
     z_el = None
     cape = 0.0
 
     if z_lcl is not None:
-        start_idx = max(1, int(z_lcl // dz_m))
-        # 在 LCL 之上寻找正浮力区间 [LFC, EL]
-        in_pos = False
-        for i in range(start_idx, n):
-            if not in_pos and buoy_dt[i] > 0.02:
-                # 线性插值 LFC
-                if buoy_dt[i - 1] <= 0.02:
-                    frac = (0.0 - buoy_dt[i - 1]) / max(1e-9, buoy_dt[i] - buoy_dt[i - 1])
-                    z_lfc = float(z_grid[i - 1] + max(0.0, min(1.0, frac)) * dz_m)
-                else:
-                    z_lfc = float(z_grid[i])
-                in_pos = True
-            if in_pos:
-                if buoy_dt[i] > 0.0:
-                    cape += G_0 * (buoy_dt[i] / tv_env[i]) * dz_m
-                else:
-                    frac = buoy_dt[i - 1] / max(1e-9, buoy_dt[i - 1] - buoy_dt[i])
-                    z_el = float(z_grid[i - 1] + frac * dz_m)
-                    break
+        # 从 LCL 上方 150 m 开始检测持续正浮力对流云发展区及其平衡高度顶界 EL
+        start_idx = max(1, int((z_lcl + 150.0) // dz_m))
+        pos_indices = [i for i in range(start_idx, n) if buoy_dt[i] > 0.0]
+        if pos_indices:
+            first_pos = pos_indices[0]
+            if first_pos > 0 and buoy_dt[first_pos - 1] <= 0.0:
+                frac0 = -buoy_dt[first_pos - 1] / max(1e-9, buoy_dt[first_pos] - buoy_dt[first_pos - 1])
+                z_lfc = float(z_grid[first_pos - 1] + frac0 * dz_m)
+            else:
+                z_lfc = float(z_lcl)
+            last_pos = pos_indices[-1]
+            for i in pos_indices:
+                cape += G_0 * (buoy_dt[i] / tv_env[i]) * dz_m
+            if last_pos + 1 < n:
+                frac1 = buoy_dt[last_pos] / max(1e-9, buoy_dt[last_pos] - buoy_dt[last_pos + 1])
+                z_el = float(z_grid[last_pos] + frac1 * dz_m)
+            else:
+                z_el = float(z_grid[last_pos])
 
     return {
         "z_m": z_grid,
@@ -337,6 +334,7 @@ def integrate_two_layer_parcel(
         "td_parcel_c": td_parcel - 273.15,
         "tv_env_c": tv_env - 273.15,
         "tv_parcel_c": tv_parcel - 273.15,
+        "r_v0_g_kg": r_v0 * 1000.0,
         "z_lcl_m": z_lcl,
         "t_lcl_c": (t_lcl - 273.15) if t_lcl is not None else None,
         "z_lfc_m": z_lfc,

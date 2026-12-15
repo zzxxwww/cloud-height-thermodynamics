@@ -58,8 +58,7 @@ def save_both(fig, stem: str):
 
 
 def make_fig1_mechanism():
-    """图 1：一维湿空气绝热抬升热力学过程 T-z 机理图"""
-    # 设定轻微边界层热泡过热 (+0.6 K) 以清晰展示干绝热 -> LCL -> LFC -> 湿绝热正浮力区 -> EL
+    """图 1：一维湿空气绝热抬升热力学过程 T-z 机理图（严格静力自洽 + 虚温浮力判据）"""
     p0 = 100000.0
     t_env0_k = 27.5 + 273.15
     t_par0_k = 28.2 + 273.15
@@ -69,56 +68,47 @@ def make_fig1_mechanism():
 
     res = tm.integrate_two_layer_parcel(
         p0_pa=p0,
-        temp0_k=t_par0_k,
+        temp0_k=t_env0_k,
         rh0_frac=rh0,
         gamma_e_k_km=gamma_e,
         z_trop_m=z_trop,
         gamma_strat_k_km=-2.2,
         env_rh_frac=0.50,
         z_max_m=14200.0,
-        dz_m=10.0,
+        dz_m=5.0,
+        t_parcel0_k=t_par0_k,
     )
-    # 修正环境基温比热泡低 0.7 K，重新诊断交点以准确体现热对流起升->抑制->LFC->EL
     z_km = res["z_m"] / 1000.0
-    t_env = np.where(
-        res["z_m"] <= z_trop,
-        (t_env0_k - 273.15) - gamma_e * z_km,
-        (t_env0_k - 273.15) - gamma_e * (z_trop / 1000.0) + 2.2 * (z_km - z_trop / 1000.0),
-    )
+    t_env = res["t_env_c"]
     t_par = res["t_parcel_c"]
     td_par = res["td_parcel_c"]
+    tv_env = res["tv_env_c"]
+    tv_par = res["tv_parcel_c"]
+
     z_lcl_km = res["z_lcl_m"] / 1000.0
     t_lcl_c = res["t_lcl_c"]
+    z_el_km = res["z_el_m"] / 1000.0
+    t_el_c = float(np.interp(z_el_km, z_km, t_par))
 
-    # 纯干绝热外推线（无相变潜热假想对照）
-    t_dry_ext = (t_par0_k - 273.15) - 9.76 * z_km
-
-    # 求 T_par 与 T_env 在高空 (>3 km) 的平衡高度 EL
-    idx_above = np.where((z_km > 3.0) & (t_par <= t_env))[0]
-    if len(idx_above) > 0:
-        k_el = idx_above[0]
-        frac = (t_par[k_el - 1] - t_env[k_el - 1]) / max(
-            1e-9, (t_par[k_el - 1] - t_env[k_el - 1]) - (t_par[k_el] - t_env[k_el])
-        )
-        z_el_km = z_km[k_el - 1] + frac * (z_km[k_el] - z_km[k_el - 1])
-        t_el_c = float(np.interp(z_el_km, z_km, t_par))
-    else:
-        z_el_km, t_el_c = 11.9, -49.0
+    # 纯干绝热外推线（按湿空气实际干绝热递减率 g/c_pm 外推对照）
+    _, _, _, _, c_pm0, _ = tm.moist_air_properties(p0, t_par0_k, rh0)
+    gamma_d_actual = (tm.G_0 / c_pm0) * 1000.0  # K/km
+    t_dry_ext = (t_par0_k - 273.15) - gamma_d_actual * z_km
 
     fig, ax = plt.subplots(figsize=(4.2, 3.45))
 
-    # 正浮力云体发展区阴影
-    mask_pos = (z_km >= z_lcl_km) & (z_km <= z_el_km) & (t_par >= t_env)
+    # 正浮力云体发展区阴影 (严格按虚温正浮力判据 T_vp > T_ve)
+    mask_pos = (z_km >= z_lcl_km) & (z_km <= z_el_km) & (tv_par >= tv_env)
     ax.fill_betweenx(
         z_km, t_env, t_par, where=mask_pos,
-        color="#fca5a5", alpha=0.32, label="正浮力云体发展区 ($T_p > T_e$)"
+        color="#fca5a5", alpha=0.32, label="正浮力云体发展区 ($T_{vp} > T_{ve}$)"
     )
 
     # 曲线绘制
     ax.plot(t_env, z_km, color="#1f2937", lw=1.5, label=r"两段式环境廓线 $T_e(z)$ ($\Gamma_e=6.7\ \mathrm{K/km}$)")
     mask_sub = z_km <= z_lcl_km
     mask_sup = z_km >= z_lcl_km
-    ax.plot(t_par[mask_sub], z_km[mask_sub], color="#ea580c", lw=1.8, label=r"干绝热抬升段 ($\Gamma_d \approx 9.8\ \mathrm{K/km}$)")
+    ax.plot(t_par[mask_sub], z_km[mask_sub], color="#ea580c", lw=1.8, label=f"干绝热抬升段 ($\\Gamma_d={gamma_d_actual:.2f}\\ \\mathrm{{K/km}}$)")
     ax.plot(td_par[mask_sub], z_km[mask_sub], color="#2563eb", lw=1.4, ls="-.", label=r"气块露点线 $T_{dp}(z)$ ($\Gamma_{Td} \approx 1.8\ \mathrm{K/km}$)")
     ax.plot(t_par[mask_sup], z_km[mask_sup], color="#b91c1c", lw=1.9, label=r"湿绝热凝结段 ($\Gamma_m < \Gamma_d$，潜热释放)")
     ax.plot(t_dry_ext[mask_sup], z_km[mask_sup], color="#ea580c", lw=1.0, ls=":", alpha=0.8, label="无相变干绝热外推线")
@@ -130,41 +120,46 @@ def make_fig1_mechanism():
 
     ax.scatter([t_lcl_c], [z_lcl_km], color="#1d4ed8", zorder=6, s=28)
     ax.annotate(
-        f"云底 LCL\n($z_{{\\mathrm{{LCL}}}}={z_lcl_km*1000:.0f}\\ \\mathrm{{m}}$)",
-        xy=(t_lcl_c, z_lcl_km), xytext=(13.5, 3.1),
-        fontsize=7.4, color="#1e3a8a",
+        f"云底 LCL\n($z_{{\\mathrm{{LCL}}}}={res['z_lcl_m']:.0f}\\ \\mathrm{{m}}$)",
+        xy=(t_lcl_c, z_lcl_km), xytext=(11.2, 3.25),
+        fontsize=7.3, color="#1e3a8a",
         arrowprops=dict(arrowstyle="->", color="#1d4ed8", lw=0.85),
     )
 
     ax.scatter([t_el_c], [z_el_km], color="#991b1b", zorder=6, s=28)
     ax.annotate(
-        f"理论云顶 EL ($z_{{\\mathrm{{EL}}}}={z_el_km:.1f}\\ \\mathrm{{km}}$)",
-        xy=(t_el_c, z_el_km), xytext=(t_el_c + 13, z_el_km + 0.85),
-        fontsize=7.4, color="#991b1b",
+        f"理论云顶 EL ($z_{{\\mathrm{{EL}}}}={z_el_km:.2f}\\ \\mathrm{{km}}$)",
+        xy=(t_el_c, z_el_km), xytext=(t_el_c + 12, z_el_km + 0.85),
+        fontsize=7.3, color="#991b1b",
         arrowprops=dict(arrowstyle="->", color="#991b1b", lw=0.85),
     )
 
     # 标注潜热增温箭头
     z_arrow = 7.0
-    t_wet_65 = float(np.interp(z_arrow, z_km, t_par))
-    t_dry_65 = float(np.interp(z_arrow, z_km, t_dry_ext))
+    t_wet_70 = float(np.interp(z_arrow, z_km, t_par))
+    t_dry_70 = float(np.interp(z_arrow, z_km, t_dry_ext))
     ax.annotate(
-        "", xy=(t_wet_65, z_arrow), xytext=(t_dry_65, z_arrow),
+        "", xy=(t_wet_70, z_arrow), xytext=(t_dry_70, z_arrow),
         arrowprops=dict(arrowstyle="<->", color="#b45309", lw=1.0),
     )
     ax.text(
-        0.5 * (t_wet_65 + t_dry_65), z_arrow + 0.25,
+        0.5 * (t_wet_70 + t_dry_70), z_arrow + 0.25,
         "汽化潜热增温", ha="center", va="bottom", fontsize=7.2, color="#92400e"
     )
     ax.text(-77, z_trop / 1000.0 - 0.55, "对流层顶 (11.5 km)", fontsize=7.1, color="#4b5563")
 
-    ax.set_xlim(-80, 36)
+    ax.set_xlim(-80, 38)
     ax.set_ylim(0, 14.0)
     ax.set_xlabel("温度 $T$ ($^\\circ\\mathrm{C}$)")
     ax.set_ylabel("离地高度 $z$ (km)")
     ax.grid(True, linestyle=":")
-    ax.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=6.9, borderpad=0.32, labelspacing=0.25)
+    ax.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=6.85, borderpad=0.32, labelspacing=0.25)
 
+    print(
+        f"[Fig 1 Diagnostics] z_LCL={res['z_lcl_m']:.2f} m, T_LCL={t_lcl_c:.2f} C, "
+        f"gamma_d={gamma_d_actual:.2f} K/km, z_EL(virtual)={z_el_km:.2f} km, "
+        f"Latent warming at 7km = {t_wet_70 - t_dry_70:.1f} C"
+    )
     save_both(fig, "fig1_mechanism")
 
 
@@ -471,31 +466,33 @@ def make_fig3_station_validation(modeled_rows: list, all_profiles: dict, case_cd
 
 
 def make_fig4_cloud_top_el():
-    """图 4：环境温度递减率 Gamma_e 与地表湿度对理论对流云顶高度 EL 的敏感性（含对流层顶盖帽）"""
-    gamma_vec = np.linspace(4.3, 9.2, 148)
-    rh_list = [
-        (0.45, "地表 $\\mathrm{RH}_0 = 45\\%$ ($r_{v0}=10.6\\ \\mathrm{g/kg}$)", "#64748b", "--"),
-        (0.60, "地表 $\\mathrm{RH}_0 = 60\\%$ ($r_{v0}=14.2\\ \\mathrm{g/kg}$)", "#0284c7", "-."),
-        (0.75, "地表 $\\mathrm{RH}_0 = 75\\%$ ($r_{v0}=17.8\\ \\mathrm{g/kg}$)", "#ea580c", "-"),
-        (0.88, "地表 $\\mathrm{RH}_0 = 88\\%$ ($r_{v0}=21.0\\ \\mathrm{g/kg}$)", "#b91c1c", "-"),
-    ]
-
+    """图 4：环境温度递减率 Gamma_e 与地表湿度对理论对流云顶高度 EL 的敏感性（严格静力自洽 + 虚温浮力判据 + 动态 r_v0）"""
+    gamma_vec = np.linspace(4.2, 9.2, 151)
     p0 = 100000.0
     t_env0_k = 28.0 + 273.15
-    # 赋予典型午后边界层热泡 +0.5 K 初始热扰动
+    # 赋予典型午后边界层热泡 +0.5 K 初始热微扰 (T_0 = 28.5 °C)
     t_par0_k = 28.5 + 273.15
     z_trop_m = 12000.0
+
+    rh_specs = [
+        (0.45, "#64748b", "--"),
+        (0.60, "#0284c7", "-."),
+        (0.75, "#ea580c", "-"),
+        (0.88, "#b91c1c", "-"),
+    ]
 
     fig, ax = plt.subplots(figsize=(4.2, 3.3))
 
     ax.axhline(z_trop_m / 1000.0, color="#374151", lw=1.0, ls=":", label="预设对流层顶高度 $z_{\\mathrm{trop}}=12.0\\ \\mathrm{km}$")
 
-    for rh_val, label, col, ls in rh_list:
+    for rh_val, col, ls in rh_specs:
+        rv0_g_kg = tm.moist_air_properties(p0, t_par0_k, rh_val)[1] * 1000.0
+        label = f"地表 $\\mathrm{{RH}}_0 = {int(round(rh_val*100))}\\%$ ($r_{{v0}}={rv0_g_kg:.1f}\\ \\mathrm{{g/kg}}$)"
         el_km = []
         for ge in gamma_vec:
             res = tm.integrate_two_layer_parcel(
                 p0_pa=p0,
-                temp0_k=t_par0_k,
+                temp0_k=t_env0_k,
                 rh0_frac=rh_val,
                 gamma_e_k_km=float(ge),
                 z_trop_m=z_trop_m,
@@ -503,46 +500,30 @@ def make_fig4_cloud_top_el():
                 env_rh_frac=0.50,
                 z_max_m=15000.0,
                 dz_m=15.0,
+                t_parcel0_k=t_par0_k,
             )
-            z_km = res["z_m"] / 1000.0
-            lcl_km_val = res["z_lcl_m"] / 1000.0
-            t_env = np.where(
-                res["z_m"] <= z_trop_m,
-                (t_env0_k - 273.15) - ge * z_km,
-                (t_env0_k - 273.15) - ge * (z_trop_m / 1000.0) + 2.5 * (z_km - z_trop_m / 1000.0),
-            )
-            t_par = res["t_parcel_c"]
-            above_lcl = np.where(z_km >= lcl_km_val + 0.15)[0]
-            pos_pts = [idx for idx in above_lcl if t_par[idx] > t_env[idx]]
-            if not pos_pts:
-                el_km.append(np.nan)
-            else:
-                last_pos = pos_pts[-1]
-                if last_pos + 1 < len(z_km):
-                    d0 = t_par[last_pos] - t_env[last_pos]
-                    d1 = t_env[last_pos + 1] - t_par[last_pos + 1]
-                    z_el = z_km[last_pos] + (d0 / max(1e-9, d0 + d1)) * (z_km[last_pos + 1] - z_km[last_pos])
-                else:
-                    z_el = z_km[last_pos]
-                el_km.append(z_el)
+            el_km.append(res["z_el_m"] / 1000.0 if res["z_el_m"] is not None else np.nan)
 
-        ax.plot(gamma_vec, el_km, color=col, ls=ls, lw=1.65, label=label)
+        el_arr = np.array(el_km, dtype=float)
+        el_at_65 = float(np.interp(6.5, gamma_vec, el_arr))
+        print(f"[Fig 4 Diagnostics] RH0={rh_val*100:.0f}% -> r_v0={rv0_g_kg:.2f} g/kg, z_EL(Gamma_e=6.5)={el_at_65:.2f} km")
+        ax.plot(gamma_vec, el_arr, color=col, ls=ls, lw=1.65, label=label)
 
-    # 分区阴影与无遮挡文字标注
-    ax.axvspan(4.3, 5.2, color="#e5e7eb", alpha=0.45)
-    ax.text(4.75, 4.2, "层结稳定\n深对流抑制区", ha="center", va="center", fontsize=7.1, color="#374151")
+    # 分区阴影与无遮挡、无贴边文字标注
+    ax.axvspan(4.2, 5.25, color="#e5e7eb", alpha=0.45)
+    ax.text(4.74, 4.2, "层结稳定\n深对流抑制区", ha="center", va="center", fontsize=6.7, color="#374151")
     ax.text(
-        5.92, 5.15, "潜热释放驱动\n对流云顶跃升区", ha="center", va="center",
-        fontsize=7.2, color="#9a3412",
-        bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="none", alpha=0.8)
+        5.82, 5.25, "潜热释放驱动\n对流云顶跃升区", ha="center", va="center",
+        fontsize=7.1, color="#9a3412",
+        bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="none", alpha=0.82)
     )
     ax.text(
         6.55, 13.75, "对流层顶逆温盖帽限制区", ha="center", va="center",
-        fontsize=7.2, color="#1f2937",
-        bbox=dict(boxstyle="round,pad=0.18", facecolor="white", edgecolor="none", alpha=0.78)
+        fontsize=7.1, color="#1f2937",
+        bbox=dict(boxstyle="round,pad=0.18", facecolor="white", edgecolor="none", alpha=0.8)
     )
 
-    ax.set_xlim(4.3, 9.2)
+    ax.set_xlim(4.2, 9.2)
     ax.set_ylim(0, 14.7)
     ax.set_xlabel("对流层环境温度递减率 $\\Gamma_e$ ($\\mathrm{K/km}$)")
     ax.set_ylabel("理论对流云顶高度 $z_{\\mathrm{EL}}$ (km)")
