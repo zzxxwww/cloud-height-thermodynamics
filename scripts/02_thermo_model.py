@@ -1,0 +1,539 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+02_thermo_model.py
+一维准静态湿空气绝热抬升热力学模型（1D Moist-Air Adiabatic Parcel Model）
+
+核心物理基础（《热工基础》/《工程热力学》第一性原理）：
+1. 未饱和湿空气视为干空气与水蒸气的理想气体混合物（道尔顿分压定律 p = p_d + e）；
+2. 未凝结抬升阶段满足绝热膨胀方程与含湿量（水汽混合比 r_v、摩尔分数 x_v）守恒，
+   水蒸气分压随总压成比例下降 e(p) = x_v * p = e_0 * (p / p_0)；
+3. 计入水蒸气与液态水定压比热容差引起的汽化潜热温度依赖性（Rankine-Kirchhoff 方程）：
+   L_v(T) = L_v0 + (c_pv - c_l) * (T - T_ref)，积分 Clausius-Clapeyron 方程求饱和水蒸气压 e_s(T)；
+4. 同时实现数值积分求解器、Romps (2017) Lambert W 精确解析解、Bolton (1980) 经验解与 Espy 线性公式；
+5. 越过抬升凝结高度（LCL，理论对流云底）后计入相变潜热释放源项 -L_v dr_s，沿湿绝热线积分，
+   并在两段式环境大气（对流层 + 对流层顶稳定层）或实测探空廓线中求解浮力归零的平衡高度（EL，理论对流云顶）。
+"""
+
+import csv
+import json
+import math
+import os
+import numpy as np
+from scipy.special import lambertw
+
+# ==================== 国际标准热物性常数 ====================
+R_D = 287.05        # 干空气比气体常数 [J/(kg·K)]
+R_V = 461.52        # 水蒸气比气体常数 [J/(kg·K)]
+EPS = R_D / R_V     # 分子量之比 M_v / M_d ≈ 0.62197
+C_PD = 1005.0       # 干空气定压比热容 [J/(kg·K)]
+C_PV = 1870.0       # 水蒸气定压比热容 [J/(kg·K)]
+C_L = 4190.0        # 液态水比热容 [J/(kg·K)]
+T_REF = 273.16      # 水三相点参考温度 [K]
+E_REF = 611.657     # 三相点饱和水蒸气压 [Pa]
+L_V0 = 2.501e6      # T_REF 处汽化潜热 [J/kg]
+G_0 = 9.80665       # 标准重力加速度 [m/s^2]
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
+
+
+def latent_heat_vaporization(temp_k: float) -> float:
+    """汽化潜热随温度的线性关系 L_v(T) = L_v0 + (c_pv - c_l)(T - T_ref) [J/kg]"""
+    return L_V0 + (C_PV - C_L) * (temp_k - T_REF)
+
+
+def saturation_vapor_pressure(temp_k):
+    """
+    变潜热 Clausius-Clapeyron 方程精确积分（Rankine-Kirchhoff 方程）[Pa]
+    支持标量或 numpy 数组。
+    """
+    e0v = L_V0 - (C_PV - C_L) * T_REF  # 等效 0 K 外推内能项 > 0
+    alpha = e0v / R_V
+    beta = (C_PV - C_L) / R_V
+    return E_REF * np.power(temp_k / T_REF, beta) * np.exp(alpha * (1.0 / T_REF - 1.0 / temp_k))
+
+
+def dewpoint_from_vapor_pressure(e_pa: float, t_guess_k: float = 285.0) -> float:
+    """由水蒸气分压 e [Pa] 牛顿迭代精确反求露点温度 T_d [K]"""
+    e_pa = max(1e-3, float(e_pa))
+    td = float(t_guess_k)
+    for _ in range(12):
+        es = float(saturation_vapor_pressure(td))
+        lv = latent_heat_vaporization(td)
+        f_val = es - e_pa
+        if abs(f_val) < 1e-5:
+            break
+        df_val = es * lv / (R_V * td * td)
+        td -= f_val / df_val
+    return td
+
+
+def moist_air_properties(p_pa: float, temp_k: float, rh_frac: float):
+    """
+    计算湿空气初始状态参数：
+    返回 (e_0 [Pa], r_v [kg/kg 含湿量/混合比], q [kg/kg 比湿], R_m [J/(kg·K)], c_pm [J/(kg·K)], T_d0 [K])
+    """
+    rh_clamped = min(1.0, max(1e-4, float(rh_frac)))
+    es0 = float(saturation_vapor_pressure(temp_k))
+    e0 = rh_clamped * es0
+    # 含湿量 d (气象称水汽混合比 r_v): 每 kg 干空气所含水蒸气质量
+    r_v = EPS * e0 / max(1.0, p_pa - e0)
+    # 比湿 q: 每 kg 湿空气所含水蒸气质量
+    q = r_v / (1.0 + r_v)
+    r_m = (1.0 - q) * R_D + q * R_V
+    c_pm = (1.0 - q) * C_PD + q * C_PV
+    td0 = dewpoint_from_vapor_pressure(e0, temp_k)
+    return e0, r_v, q, r_m, c_pm, td0
+
+
+def lcl_romps2017_exact(p0_pa: float, temp0_k: float, rh0_frac: float):
+    """
+    Romps (2017, JAS) 基于 Lambert W_{-1} 分支的抬升凝结高度精确解析解。
+    返回: (z_lcl_m, t_lcl_k, p_lcl_pa)
+    """
+    rh = min(1.0, max(1e-4, float(rh0_frac)))
+    if rh >= 0.999999:
+        return 0.0, float(temp0_k), float(p0_pa)
+
+    _, _, _, r_m, c_pm, _ = moist_air_properties(p0_pa, temp0_k, rh)
+    a = c_pm / r_m + (C_L - C_PV) / R_V
+    b = -(L_V0 + (C_L - C_PV) * T_REF) / (R_V * temp0_k)
+    c = b / a
+
+    arg = (rh ** (1.0 / a)) * c * math.exp(c)
+    # W_{-1}(x) 定义域为 [-1/e, 0)，用 max 防止极端浮点舍入低于 -1/e
+    arg = min(-1e-15, max(arg, -1.0 / math.e + 1e-15))
+    w_val = float(np.real(lambertw(arg, k=-1)))
+
+    t_lcl = (c / w_val) * temp0_k
+    p_lcl = p0_pa * ((t_lcl / temp0_k) ** (c_pm / r_m))
+    z_lcl = (c_pm / G_0) * (temp0_k - t_lcl)
+    return z_lcl, t_lcl, p_lcl
+
+
+def lcl_numerical_first_law(p0_pa: float, temp0_k: float, rh0_frac: float, dz_m: float = 1.0):
+    """
+    直接基于《热工基础》第一性原理步进积分求解 LCL：
+    - 热力学第一定律绝热膨胀 + 静力平衡: dT/dz = -g / c_pm, dp/p = (c_pm / R_m) dT / T
+    - 含湿量守恒 -> 水蒸气摩尔分数 x_v = e_0 / p_0 守恒 -> e(z) = x_v * p(z)
+    - 判据: e(z) >= e_s(T(z))，并在交点处做线性插值精确到亚米级。
+    """
+    rh = min(1.0, max(1e-4, float(rh0_frac)))
+    if rh >= 0.999999:
+        return 0.0, float(temp0_k), float(p0_pa)
+
+    e0, _, _, r_m, c_pm, _ = moist_air_properties(p0_pa, temp0_k, rh)
+    x_v = e0 / p0_pa
+    gamma_d = G_0 / c_pm  # [K/m]
+
+    z_prev = 0.0
+    t_prev = float(temp0_k)
+    p_prev = float(p0_pa)
+    diff_prev = x_v * p_prev - float(saturation_vapor_pressure(t_prev))  # < 0
+
+    z = 0.0
+    while z < 15000.0:
+        z += dz_m
+        t_cur = temp0_k - gamma_d * z
+        if t_cur <= 150.0:
+            break
+        p_cur = p0_pa * ((t_cur / temp0_k) ** (c_pm / r_m))
+        e_cur = x_v * p_cur
+        es_cur = float(saturation_vapor_pressure(t_cur))
+        diff_cur = e_cur - es_cur
+        if diff_cur >= 0.0:
+            frac = -diff_prev / max(1e-12, diff_cur - diff_prev)
+            z_lcl = z_prev + frac * (z - z_prev)
+            t_lcl = temp0_k - gamma_d * z_lcl
+            p_lcl = p0_pa * ((t_lcl / temp0_k) ** (c_pm / r_m))
+            return z_lcl, t_lcl, p_lcl
+        z_prev, t_prev, p_prev, diff_prev = z, t_cur, p_cur, diff_cur
+
+    return z, t_prev, p_prev
+
+
+def lcl_espy_approx(temp0_c: float, td0_c: float) -> float:
+    """经典 Espy 工程经验公式: z_LCL ≈ 125 * (T_0 - T_d0) [m]"""
+    return max(0.0, 125.0 * (temp0_c - td0_c))
+
+
+def lcl_bolton1980(p0_pa: float, temp0_k: float, rh0_frac: float) -> float:
+    """Bolton (1980, MWR) 气象业务经验公式"""
+    rh = min(100.0, max(0.1, float(rh0_frac) * 100.0))
+    t_lcl = 1.0 / (1.0 / (temp0_k - 55.0) - math.log(rh / 100.0) / 2840.0) + 55.0
+    _, _, _, _, c_pm, _ = moist_air_properties(p0_pa, temp0_k, rh0_frac)
+    return max(0.0, (c_pm / G_0) * (temp0_k - t_lcl))
+
+
+def moist_adiabatic_lapse_rate(temp_k: float, p_pa: float) -> float:
+    """
+    饱和湿空气假绝热温度递减率 Gamma_m = -dT/dz [K/m]
+    由饱和相变热力学第一定律 c_pd dT - v dp + L_v dr_s = 0 导出。
+    """
+    es = min(0.95 * p_pa, float(saturation_vapor_pressure(temp_k)))
+    r_s = EPS * es / max(1.0, p_pa - es)
+    lv = latent_heat_vaporization(temp_k)
+    num = 1.0 + (lv * r_s) / (R_D * temp_k)
+    den = C_PD + r_s * C_PV + (lv * lv * r_s * (EPS + r_s)) / (R_D * temp_k * temp_k)
+    return G_0 * num / den
+
+
+def virtual_temperature(temp_k: float, p_pa: float, e_pa: float) -> float:
+    """虚温 T_v [K]，用于精确计入水蒸气分子量小于干空气引起的密度浮力修正"""
+    return temp_k / max(0.2, 1.0 - (e_pa / max(1.0, p_pa)) * (1.0 - EPS))
+
+
+def integrate_two_layer_parcel(
+    p0_pa: float,
+    temp0_k: float,
+    rh0_frac: float,
+    gamma_e_k_km: float = 6.5,
+    z_trop_m: float = 11500.0,
+    gamma_strat_k_km: float = -2.0,
+    env_rh_frac: float = 0.50,
+    z_max_m: float = 15500.0,
+    dz_m: float = 10.0,
+):
+    """
+    在两段式理想环境大气（0 ~ z_trop 线性递减率 Gamma_e，z_trop 以上平流层逆温 Gamma_strat）中，
+    完整积分气块从地表干绝热抬升 -> LCL（云底） -> 湿绝热潜热释放 -> EL（浮力归零云顶）的全过程。
+    """
+    z_grid = np.arange(0.0, z_max_m + dz_m, dz_m)
+    n = len(z_grid)
+
+    t_env = np.zeros(n)
+    p_env = np.zeros(n)
+    tv_env = np.zeros(n)
+
+    t_parcel = np.zeros(n)
+    td_parcel = np.zeros(n)
+    tv_parcel = np.zeros(n)
+
+    e0, r_v0, _, r_m, c_pm, td0_k = moist_air_properties(p0_pa, temp0_k, rh0_frac)
+    x_v0 = e0 / p0_pa
+
+    # 1. 构建静力平衡两段式环境大气廓线
+    t_env[0] = temp0_k
+    p_env[0] = p0_pa
+    e_env0 = env_rh_frac * float(saturation_vapor_pressure(t_env[0]))
+    tv_env[0] = virtual_temperature(t_env[0], p_env[0], e_env0)
+
+    gamma_e = gamma_e_k_km / 1000.0
+    gamma_s = gamma_strat_k_km / 1000.0
+    t_trop = temp0_k - gamma_e * z_trop_m
+
+    for i in range(1, n):
+        z = z_grid[i]
+        if z <= z_trop_m:
+            t_env[i] = temp0_k - gamma_e * z
+        else:
+            t_env[i] = t_trop - gamma_s * (z - z_trop_m)
+        # 步进静力平衡 dp/dz = -p g / (R_d T_ve)
+        e_ei = env_rh_frac * float(saturation_vapor_pressure(t_env[i]))
+        tv_guess = virtual_temperature(t_env[i], p_env[i - 1], e_ei)
+        tv_bar = 0.5 * (tv_env[i - 1] + tv_guess)
+        p_env[i] = p_env[i - 1] * math.exp(-G_0 * dz_m / (R_D * tv_bar))
+        tv_env[i] = virtual_temperature(t_env[i], p_env[i], e_ei)
+
+    # 2. 步进积分气块状态（气块处于准静态力学平衡 p_parcel(z) = p_env(z)）
+    t_parcel[0] = temp0_k
+    td_parcel[0] = td0_k
+    tv_parcel[0] = virtual_temperature(temp0_k, p0_pa, e0)
+
+    saturated = (rh0_frac >= 0.9999)
+    z_lcl = 0.0 if saturated else None
+    t_lcl = temp0_k if saturated else None
+
+    for i in range(1, n):
+        p_prev, p_cur = p_env[i - 1], p_env[i]
+        dp = p_cur - p_prev
+        tp_prev = t_parcel[i - 1]
+
+        if not saturated:
+            # 干绝热: T_cur = T_prev * (p_cur / p_prev)^(R_m / c_pm)
+            tp_cur = tp_prev * ((p_cur / p_prev) ** (r_m / c_pm))
+            e_cur = x_v0 * p_cur
+            es_cur = float(saturation_vapor_pressure(tp_cur))
+            if e_cur >= es_cur:
+                # 在本步发生相变凝结，插值求精确 z_lcl
+                e_prev = x_v0 * p_prev
+                es_prev = float(saturation_vapor_pressure(tp_prev))
+                d0 = e_prev - es_prev
+                d1 = e_cur - es_cur
+                frac = -d0 / max(1e-12, d1 - d0)
+                z_lcl = float(z_grid[i - 1] + frac * dz_m)
+                t_lcl = float(tp_prev + frac * (tp_cur - tp_prev))
+                # 剩余 (1 - frac) 步长按湿绝热积分
+                rem_dz = (1.0 - frac) * dz_m
+                gm = moist_adiabatic_lapse_rate(t_lcl, p_prev + frac * dp)
+                tp_cur = t_lcl - gm * rem_dz
+                saturated = True
+                es_cur = float(saturation_vapor_pressure(tp_cur))
+                td_parcel[i] = tp_cur
+                tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_cur)
+            else:
+                td_parcel[i] = dewpoint_from_vapor_pressure(e_cur, td_parcel[i - 1])
+                tv_parcel[i] = virtual_temperature(tp_cur, p_cur, e_cur)
+            t_parcel[i] = tp_cur
+        else:
+            # 饱和湿绝热（二阶中点 RK2，按精确气压微元 dp 积分 dT/dp）
+            # dT/dp = (R_d T + L_v r_s) / (p * (c_pd + r_s c_pv + L_v^2 r_s (eps + r_s)/(R_d T^2)))
+            def dtdp_moist(tk, ppa):
+                es_loc = min(0.95 * ppa, float(saturation_vapor_pressure(tk)))
+                rs_loc = EPS * es_loc / max(1.0, ppa - es_loc)
+                lv_loc = latent_heat_vaporization(tk)
+                num_loc = R_D * tk + lv_loc * rs_loc
+                den_loc = ppa * (
+                    C_PD + rs_loc * C_PV + (lv_loc * lv_loc * rs_loc * (EPS + rs_loc)) / (R_D * tk * tk)
+                )
+                return num_loc / den_loc
+
+            k1 = dtdp_moist(tp_prev, p_prev)
+            t_mid = tp_prev + 0.5 * dp * k1
+            p_mid = 0.5 * (p_prev + p_cur)
+            k2 = dtdp_moist(t_mid, p_mid)
+            tp_cur = tp_prev + dp * k2
+
+            es_cur = min(0.95 * p_cur, float(saturation_vapor_pressure(tp_cur)))
+            t_parcel[i] = tp_cur
+            td_parcel[i] = tp_cur
+            tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_cur)
+
+    # 3. 诊断自由对流高度 LFC 与云顶平衡高度 EL
+    # 使用气块与环境虚温差 B_T = T_vp - T_ve 判断正负浮力
+    buoy_dt = tv_parcel - tv_env
+    # 为赋予地表热泡初始微扰抬升（如边界层热泡 +0.5 K），若地表持平允许起始微正浮力检测
+    z_lfc = None
+    z_el = None
+    cape = 0.0
+
+    if z_lcl is not None:
+        start_idx = max(1, int(z_lcl // dz_m))
+        # 在 LCL 之上寻找正浮力区间 [LFC, EL]
+        in_pos = False
+        for i in range(start_idx, n):
+            if not in_pos and buoy_dt[i] > 0.02:
+                # 线性插值 LFC
+                if buoy_dt[i - 1] <= 0.02:
+                    frac = (0.0 - buoy_dt[i - 1]) / max(1e-9, buoy_dt[i] - buoy_dt[i - 1])
+                    z_lfc = float(z_grid[i - 1] + max(0.0, min(1.0, frac)) * dz_m)
+                else:
+                    z_lfc = float(z_grid[i])
+                in_pos = True
+            if in_pos:
+                if buoy_dt[i] > 0.0:
+                    cape += G_0 * (buoy_dt[i] / tv_env[i]) * dz_m
+                else:
+                    frac = buoy_dt[i - 1] / max(1e-9, buoy_dt[i - 1] - buoy_dt[i])
+                    z_el = float(z_grid[i - 1] + frac * dz_m)
+                    break
+
+    return {
+        "z_m": z_grid,
+        "p_hpa": p_env / 100.0,
+        "t_env_c": t_env - 273.15,
+        "t_parcel_c": t_parcel - 273.15,
+        "td_parcel_c": td_parcel - 273.15,
+        "tv_env_c": tv_env - 273.15,
+        "tv_parcel_c": tv_parcel - 273.15,
+        "z_lcl_m": z_lcl,
+        "t_lcl_c": (t_lcl - 273.15) if t_lcl is not None else None,
+        "z_lfc_m": z_lfc,
+        "z_el_m": z_el,
+        "cape_j_kg": cape,
+    }
+
+
+def diagnose_sounding_parcel(levels: list):
+    """在真实 IGRA 探空廓线上积分地表气块湿绝热抬升，返回 LCL、LFC、EL 及气块温度轨迹"""
+    sfc = levels[0]
+    p0_pa = sfc["p_pa"]
+    t0_k = sfc["t_c"] + 273.15
+    rh0_frac = sfc["rh_pct"] / 100.0
+
+    z_lcl_romps, t_lcl_k, p_lcl_pa = lcl_romps2017_exact(p0_pa, t0_k, rh0_frac)
+    z_lcl_num, _, _ = lcl_numerical_first_law(p0_pa, t0_k, rh0_frac, dz_m=1.0)
+    z_lcl_espy = lcl_espy_approx(sfc["t_c"], sfc["td_c"])
+    z_lcl_bolton = lcl_bolton1980(p0_pa, t0_k, rh0_frac)
+
+    # 在真实探空气压网格上积分湿绝热气块求真实大气 EL
+    z_obs = np.array([lv["z_agl"] for lv in levels], dtype=float)
+    p_obs = np.array([lv["p_pa"] for lv in levels], dtype=float)
+    t_obs = np.array([lv["t_c"] + 273.15 for lv in levels], dtype=float)
+    rh_obs = np.array([lv["rh_pct"] / 100.0 for lv in levels], dtype=float)
+
+    # 插值到均匀 20 m 高度网格
+    z_top = min(16000.0, float(z_obs[-1]))
+    if z_top < 3000.0:
+        return {
+            "z_lcl_romps_m": round(z_lcl_romps, 1),
+            "z_lcl_num_m": round(z_lcl_num, 1),
+            "z_lcl_espy_m": round(z_lcl_espy, 1),
+            "z_lcl_bolton_m": round(z_lcl_bolton, 1),
+            "z_el_obs_m": None,
+            "cape_obs_j_kg": 0.0,
+        }
+
+    dz = 20.0
+    z_g = np.arange(0.0, z_top, dz)
+    t_e = np.interp(z_g, z_obs, t_obs)
+    ln_p = np.interp(z_g, z_obs, np.log(p_obs))
+    p_e = np.exp(ln_p)
+    rh_e = np.interp(z_g, z_obs, rh_obs)
+
+    tv_e = np.array([
+        virtual_temperature(t_e[k], p_e[k], rh_e[k] * float(saturation_vapor_pressure(t_e[k])))
+        for k in range(len(z_g))
+    ])
+
+    e0, _, _, r_m, c_pm, _ = moist_air_properties(p0_pa, t0_k, rh0_frac)
+    x_v0 = e0 / p0_pa
+
+    tp = np.zeros_like(z_g)
+    tvp = np.zeros_like(z_g)
+    tp[0] = t0_k
+    tvp[0] = virtual_temperature(t0_k, p0_pa, e0)
+    sat = (rh0_frac >= 0.9999)
+
+    def dtdp_moist(tk, ppa):
+        es_loc = min(0.95 * ppa, float(saturation_vapor_pressure(tk)))
+        rs_loc = EPS * es_loc / max(1.0, ppa - es_loc)
+        lv_loc = latent_heat_vaporization(tk)
+        num_loc = R_D * tk + lv_loc * rs_loc
+        den_loc = ppa * (
+            C_PD + rs_loc * C_PV + (lv_loc * lv_loc * rs_loc * (EPS + rs_loc)) / (R_D * tk * tk)
+        )
+        return num_loc / den_loc
+
+    for k in range(1, len(z_g)):
+        p_prev, p_cur = p_e[k - 1], p_e[k]
+        dp = p_cur - p_prev
+        if not sat:
+            tk_cur = tp[k - 1] * ((p_cur / p_prev) ** (r_m / c_pm))
+            e_cur = x_v0 * p_cur
+            es_cur = float(saturation_vapor_pressure(tk_cur))
+            if e_cur >= es_cur:
+                sat = True
+                tvp[k] = virtual_temperature(tk_cur, p_cur, es_cur)
+            else:
+                tvp[k] = virtual_temperature(tk_cur, p_cur, e_cur)
+            tp[k] = tk_cur
+        else:
+            k1 = dtdp_moist(tp[k - 1], p_prev)
+            k2 = dtdp_moist(tp[k - 1] + 0.5 * dp * k1, 0.5 * (p_prev + p_cur))
+            tk_cur = tp[k - 1] + dp * k2
+            es_cur = min(0.95 * p_cur, float(saturation_vapor_pressure(tk_cur)))
+            tp[k] = tk_cur
+            tvp[k] = virtual_temperature(tk_cur, p_cur, es_cur)
+
+    buoy = tvp - tv_e
+    start_k = max(1, int(z_lcl_romps // dz))
+    in_pos = False
+    z_el_obs = None
+    cape_obs = 0.0
+    for k in range(start_k, len(z_g)):
+        if not in_pos and buoy[k] > 0.1:
+            in_pos = True
+        if in_pos:
+            if buoy[k] > 0.0:
+                cape_obs += G_0 * (buoy[k] / tv_e[k]) * dz
+            else:
+                frac = buoy[k - 1] / max(1e-9, buoy[k - 1] - buoy[k])
+                z_el_obs = float(z_g[k - 1] + frac * dz)
+                break
+
+    return {
+        "z_lcl_romps_m": round(z_lcl_romps, 1),
+        "z_lcl_num_m": round(z_lcl_num, 1),
+        "z_lcl_espy_m": round(z_lcl_espy, 1),
+        "z_lcl_bolton_m": round(z_lcl_bolton, 1),
+        "z_el_obs_m": round(z_el_obs, 1) if z_el_obs is not None else None,
+        "cape_obs_j_kg": round(cape_obs, 1),
+    }
+
+
+def verify_numerical_vs_romps():
+    """网格交叉检验：数值一阶步进解 vs Romps (2017) Lambert W 精确解析解"""
+    diffs = []
+    espy_diffs = []
+    for t_c in np.linspace(-15.0, 38.0, 12):
+        for rh_pct in np.linspace(15.0, 95.0, 17):
+            p0 = 100000.0
+            tk = t_c + 273.15
+            rh = rh_pct / 100.0
+            z_romps, _, _ = lcl_romps2017_exact(p0, tk, rh)
+            z_num, _, _ = lcl_numerical_first_law(p0, tk, rh, dz_m=0.5)
+            _, _, _, _, _, td0_k = moist_air_properties(p0, tk, rh)
+            z_espy = lcl_espy_approx(t_c, td0_k - 273.15)
+            diffs.append(abs(z_num - z_romps))
+            espy_diffs.append(z_espy - z_romps)
+
+    print("=== 模型交叉校验 (204 组温湿度工况, T0 in [-15, 38] °C, RH0 in [15%, 95%]) ===")
+    print(f"  第一性原理数值解 vs Romps (2017) 精确解析解: 最大绝对偏差 = {max(diffs):.4f} m, 平均绝对偏差 = {np.mean(diffs):.4f} m")
+    print(f"  Espy 线性经验公式 vs Romps (2017) 精确解析解: 偏差范围 = [{min(espy_diffs):.1f} m, +{max(espy_diffs):.1f} m]")
+
+
+def run_batch_on_soundings():
+    summary_csv = os.path.join(PROC_DIR, "soundings_2026_summary.csv")
+    profiles_json = os.path.join(PROC_DIR, "profiles_2026.json")
+    if not (os.path.exists(summary_csv) and os.path.exists(profiles_json)):
+        print("Processed sounding files not found yet. Skipping batch run.")
+        return
+
+    with open(profiles_json, "r", encoding="utf-8") as f:
+        all_profiles = json.load(f)
+
+    rows = []
+    with open(summary_csv, "r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            stn = row["station_id"]
+            dt_key = row["datetime_utc"]
+            levels = all_profiles[stn][dt_key]
+            diag = diagnose_sounding_parcel(levels)
+            row.update(diag)
+            rows.append(row)
+
+    out_csv = os.path.join(PROC_DIR, "soundings_2026_modeled.csv")
+    fieldnames = list(rows[0].keys())
+    with open(out_csv, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    print(f"\n=== 2026 年全年真实探空模型计算汇总 ({len(rows)} 条探空记录) ===")
+    for stn, label in [("CHM00056187", "成都温江"), ("CHM00054511", "北京南郊")]:
+        sub = [r for r in rows if r["station_id"] == stn]
+        lcls = np.array([float(r["z_lcl_romps_m"]) for r in sub])
+        winter = np.array([float(r["z_lcl_romps_m"]) for r in sub if int(r["month"]) in (12, 1, 2)])
+        summer = np.array([float(r["z_lcl_romps_m"]) for r in sub if int(r["month"]) in (6, 7, 8)])
+        els = np.array([float(r["z_el_obs_m"]) for r in sub if r["z_el_obs_m"] not in (None, "", "None")])
+        print(
+            f"  [{stn} {label}] 全年 LCL: 均值={np.mean(lcls):.0f} m, 中位数={np.median(lcls):.0f} m (IQR: {np.percentile(lcls,25):.0f}~{np.percentile(lcls,75):.0f} m) | "
+            f"冬季中位数={np.median(winter):.0f} m, 夏季中位数={np.median(summer):.0f} m | "
+            f"检出正浮力对流潜势样本={len(els)} 次 (平均理论 EL={np.mean(els) if len(els) else 0:.0f} m)"
+        )
+
+        # 对存在低中层云 (METAR 报告最低云底 <= 3500 m 且为 BKN/OVC/SCT) 的实测对比
+        low_cloud_metar = [
+            (float(r["z_lcl_romps_m"]), float(r["metar_lowest_m"]))
+            for r in sub
+            if r["metar_lowest_m"] not in (None, "")
+            and r["metar_lowest_cov"] in ("SCT", "BKN", "OVC")
+            and float(r["metar_lowest_m"]) <= 3500.0
+            and int(r["has_low_inv"]) == 0
+        ]
+        if low_cloud_metar:
+            arr_m = np.array(low_cloud_metar)
+            bias = np.mean(arr_m[:, 0] - arr_m[:, 1])
+            mae = np.mean(np.abs(arr_m[:, 0] - arr_m[:, 1]))
+            corr = np.corrcoef(arr_m[:, 0], arr_m[:, 1])[0, 1] if len(arr_m) > 2 else float("nan")
+            print(
+                f"    -> 无低空逆温中低云样本 (N={len(arr_m)}): LCL vs METAR 最低云底 相关系数 r={corr:.3f}, 平均偏差={bias:+.0f} m, MAE={mae:.0f} m"
+            )
+
+
+if __name__ == "__main__":
+    verify_numerical_vs_romps()
+    run_batch_on_soundings()
