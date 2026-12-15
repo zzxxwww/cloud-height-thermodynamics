@@ -186,7 +186,7 @@ def make_fig2_lcl_sensitivity(modeled_rows: list):
     # 提取成都温江与北京南郊冬夏实测均值坐标点
     pts = []
     for stn, m_set, lbl, marker, col in [
-        ("CHM00056187", (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), "成都全年均值", "*", "#fef08a"),
+        ("CHM00056187", (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), "成都观测期均值", "*", "#fef08a"),
         ("CHM00054511", (6, 7, 8), "北京夏季均值", "o", "#bbf7d0"),
         ("CHM00054511", (12, 1, 2), "北京冬季均值", "^", "#fecaca"),
     ]:
@@ -229,12 +229,13 @@ def make_fig2_lcl_sensitivity(modeled_rows: list):
 
 def select_representative_cases(modeled_rows: list, all_profiles: dict):
     """
-    从 2026 年真实探空记录中自动客观挑选具有代表性且数据完整的样本（供图 3 与表 1 使用）：
-    - 成都温江典型盆地低云个例（无强逆温，同时具备探空高湿层 WR95 与双流机场 ZUUU BKN/OVC 实测低云底）
-    - 北京南郊典型季风对流/中低云个例（同时具备探空高湿层 WR95 与首都机场 ZBAA SCT/BKN/OVC 实测云底，且云底明显高于成都）
-    - 同时为表 1 额外提取：成都夏季高湿个例、北京春季干燥高云底个例、冬季低空逆温抑制/脱钩个例（共 6 个真实时次）
+    完全基于纯观测指标客观筛选代表性样本（全程不读取任何模型 LCL 计算值，杜绝挑样本偏差）：
+    1. 探空相对湿度云底 (WR95) 与邻近机场云高仪实测云底 (METAR SCT/BKN/OVC) 同时存在，
+       仅按两套独立观测仪器的云底一致性 |WR95 - METAR| 排序，确保探空与机场采样同一云层；
+    2. 分别提取成都盆地典型低云、成都夏季对流云、北京夏季季风中低云、北京干冷季低湿高云底（RH0 <= 60%）、
+       北京低空逆温封顶低云及冬季强逆温晴空对照共 6 个真实观测时次。
     """
-    def filter_coupled(stn, month_set, min_metar, max_metar):
+    def filter_by_observations(stn, month_set, min_metar, max_metar, max_rh0=100.0, allow_inv=False):
         cands = []
         for r in modeled_rows:
             if r["station_id"] != stn or int(r["month"]) not in month_set:
@@ -243,51 +244,41 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
                 continue
             if r["metar_lowest_cov"] not in ("BKN", "OVC", "SCT"):
                 continue
+            if float(r["rh0_pct"]) > max_rh0:
+                continue
             m_val = float(r["metar_lowest_m"])
             w_val = float(r["wr95_base_m"])
-            l_val = float(r["z_lcl_romps_m"])
             if not (min_metar <= m_val <= max_metar):
                 continue
-            if int(r["has_low_inv"]) == 1:
+            if (not allow_inv) and int(r["has_low_inv"]) == 1:
                 continue
-            # 选择探空高湿层底界与 METAR 机场云底彼此一致（同一云系），且廓线层次丰富的真实个例
             n_lev = len(all_profiles[stn][r["datetime_utc"]])
             if n_lev < 25:
                 continue
-            score = abs(w_val - m_val) + 0.6 * abs(l_val - m_val)
-            cands.append((score, r))
+            # 排序准则仅使用两套独立观测手段的云底差值 |WR95 - METAR|，完全不含模型预测值
+            obs_diff = abs(w_val - m_val)
+            cands.append((obs_diff, r))
         cands.sort(key=lambda x: x[0])
         return [x[1] for x in cands]
 
-    cd_spring_autumn = filter_coupled("CHM00056187", (3, 4, 5, 9, 10, 11), 250.0, 1100.0)
-    cd_summer = filter_coupled("CHM00056187", (6, 7, 8), 250.0, 1200.0)
-    bj_summer = filter_coupled("CHM00054511", (6, 7, 8, 9), 700.0, 2200.0)
-    bj_dry = filter_coupled("CHM00054511", (3, 4, 5, 10, 11), 1300.0, 3600.0)
-    if not bj_dry:
-        bj_dry = filter_coupled("CHM00054511", (1, 2, 3, 4, 5, 9, 10, 11, 12), 1100.0, 4000.0)
+    cd_spring_autumn = filter_by_observations("CHM00056187", (3, 4, 5, 9, 10, 11), 250.0, 950.0, max_rh0=89.0)
+    cd_summer = filter_by_observations("CHM00056187", (6, 7, 8), 250.0, 1200.0)
+    bj_summer = filter_by_observations("CHM00054511", (6, 7, 8, 9), 600.0, 2200.0)
+    bj_high_base = filter_by_observations("CHM00054511", (1, 2, 3, 4, 10, 11, 12), 900.0, 3500.0, max_rh0=60.0, allow_inv=True)
+    bj_inv_cloud = filter_by_observations("CHM00054511", (1, 2, 11, 12), 900.0, 2000.0, allow_inv=False)
 
-    # 再选一个真实存在低空强逆温导致边界层脱钩或高空平流云的样本（诚实展示模型局限性！）
-    inv_cands = []
-    for r in modeled_rows:
-        if r["station_id"] == "CHM00054511" and int(r["has_low_inv"]) == 1 and float(r["inv_strength_c"]) >= 2.0:
-            if r["metar_lowest_cov"] == "CAVOK" and float(r["z_lcl_romps_m"]) < 1200.0:
-                inv_cands.append(r)
-    inv_case = inv_cands[0] if inv_cands else None
-
-    # 北京高云底代表性个例：优先选取 LCL >= 1000 m 且同时有探空高湿层与 METAR OVC/BKN 云底记录的干冷个例
-    bj_high_base = [
+    inv_cands = [
         r for r in modeled_rows
         if r["station_id"] == "CHM00054511"
-        and r["wr95_base_m"] not in (None, "", "None")
-        and r["metar_lowest_m"] not in (None, "", "None")
-        and r["metar_lowest_cov"] in ("BKN", "OVC", "SCT")
-        and float(r["z_lcl_romps_m"]) >= 1000.0
+        and int(r["has_low_inv"]) == 1
+        and float(r["inv_strength_c"]) >= 2.0
+        and r["metar_lowest_cov"] == "CAVOK"
+        and float(r["rh0_pct"]) >= 55.0
     ]
-    bj_high_base.sort(key=lambda r: abs(float(r["z_lcl_romps_m"]) - float(r["metar_lowest_m"])))
+    inv_case = inv_cands[0] if inv_cands else None
 
-    # 图 3 主展示个例：成都典型低云 (~305 m) vs 北京典型较高云底 (~1104 m)
     case_cd = cd_spring_autumn[0] if cd_spring_autumn else cd_summer[0]
-    case_bj = bj_high_base[0] if bj_high_base else (bj_dry[0] if bj_dry else bj_summer[0])
+    case_bj = bj_high_base[0] if bj_high_base else bj_summer[0]
 
     table_cases = []
     for tag, item in [
@@ -295,7 +286,7 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
         ("成都温江-夏季湿润对流云", cd_summer[0] if cd_summer else case_cd),
         ("北京南郊-夏季季风中低云", bj_summer[0] if bj_summer else case_bj),
         ("北京南郊-干季高云底(图3b)", case_bj),
-        ("北京南郊-冬季逆温层顶盖帽低云", bj_dry[0] if bj_dry else None),
+        ("北京南郊-冬季逆温层顶盖帽低云", bj_inv_cloud[0] if bj_inv_cloud else None),
         ("北京南郊-冬季强逆温抑制晴空", inv_case),
     ]:
         if item is not None:
@@ -307,7 +298,7 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
 
 
 def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: str):
-    """在子图上绘制 0~4.5 km 真实探空 T_e, T_de, 气块绝热 T_p, RH>=87% 云层阴影, 模型 LCL 与机场 METAR 云底"""
+    """在子图上绘制 0~4.2 km 真实探空 T_e, T_de, 气块绝热 T_p, RH>=87% 云层阴影, 模型 LCL 与机场 METAR 云底（图例置于图外，零遮挡）"""
     z_agl_km = np.array([lv["z_agl"] / 1000.0 for lv in levels])
     t_e = np.array([lv["t_c"] for lv in levels])
     td_e = np.array([lv["td_c"] for lv in levels])
@@ -318,10 +309,7 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
     z_sub = z_agl_km[mask]
     t_sub = t_e[mask]
     td_sub = td_e[mask]
-    rh_sub = rh_e[mask]
-    p_sub = p_pa[mask]
 
-    # 计算该探空地表气块抬升轨迹
     p0 = p_pa[0]
     t0_k = t_e[0] + 273.15
     rh0_f = rh_e[0] / 100.0
@@ -329,7 +317,6 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
     z_lcl_m = float(case_row["z_lcl_romps_m"])
     z_lcl_km = z_lcl_m / 1000.0
 
-    # 在加密高度网格上画气块轨迹
     zg_km = np.linspace(0.0, 4.5, 226)
     ln_pg = np.interp(zg_km, z_agl_km, np.log(p_pa))
     pg = np.exp(ln_pg)
@@ -355,11 +342,9 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
             tp_k = tp_k + dp * dtdp
         tp_c[k] = tp_k - 273.15
 
-    # 高亮探空高湿云层区间 (RH >= 87%, Wang & Rossow 1995)
     zg_rh = np.interp(zg_km, z_agl_km, rh_e)
     in_cloud = zg_rh >= 87.0
     if np.any(in_cloud):
-        # 填充连续高湿云层横带
         idx = np.where(in_cloud)[0]
         splits = np.where(np.diff(idx) > 1)[0] + 1
         for seg in np.split(idx, splits):
@@ -368,44 +353,68 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
                 z_top = zg_km[seg[-1]]
                 if z_top - z_bot < 0.06:
                     z_top = z_bot + 0.06
-                ax.axhspan(z_bot, z_top, color="#93c5fd", alpha=0.32, zorder=1)
+                ax.axhspan(z_bot, z_top, color="#93c5fd", alpha=0.30, zorder=1)
 
-    ax.plot(t_sub, z_sub, color="#111827", lw=1.5, label="实测气温 $T_e$")
-    ax.plot(td_sub, z_sub, color="#0284c7", lw=1.3, ls="--", label="实测露点 $T_{de}$")
-    ax.plot(tp_c, zg_km, color="#dc2626", lw=1.4, ls="-.", label="气块绝热轨迹 $T_p$")
+    l1, = ax.plot(t_sub, z_sub, color="#111827", lw=1.55, label="实测气温 $T_e$")
+    l2, = ax.plot(td_sub, z_sub, color="#0284c7", lw=1.35, ls="--", label="实测露点 $T_{de}$")
+    l3, = ax.plot(tp_c, zg_km, color="#dc2626", lw=1.45, ls="-.", label="气块绝热轨迹 $T_p$")
+    l4 = ax.axhline(z_lcl_km, color="#dc2626", lw=1.25, ls="-", alpha=0.9, label="模型计算 LCL")
 
-    # 水平标注线: 模型计算 LCL vs 机场 METAR 实测云底
-    ax.axhline(z_lcl_km, color="#dc2626", lw=1.2, ls="-", alpha=0.88, label=f"模型 LCL ({z_lcl_m:.0f} m)")
+    t_min = min(np.min(td_sub), np.min(tp_c)) - 3.2
+    t_max = max(np.max(t_sub), np.max(tp_c)) + 2.8
+
+    l5 = None
+    m_km = None
     if case_row["metar_lowest_m"] not in (None, "", "None"):
-        m_km = float(case_row["metar_lowest_m"]) / 1000.0
+        m_val = float(case_row["metar_lowest_m"])
+        m_km = m_val / 1000.0
         cov = case_row["metar_lowest_cov"]
-        ax.axhline(
-            m_km, color="#059669", lw=1.2, ls=":", alpha=0.95,
-            label=f"METAR {cov} ({float(case_row['metar_lowest_m']):.0f} m)"
+        l5 = ax.axhline(m_km, color="#059669", lw=1.3, ls=":", alpha=0.95, label="机场 METAR 云底")
+
+    l6 = ax.fill_between([], [], [], color="#93c5fd", alpha=0.35, label="探空云层 ($\\mathrm{RH}\\geq 87\\%$)")
+
+    # 在左侧低空完全无曲线空白区直接标注精确高度数值，避免框式图例遮挡高空廓线
+    x_txt = t_min + 0.9
+    if m_km is not None and abs(m_km - z_lcl_km) < 0.24:
+        if m_km >= z_lcl_km:
+            y_metar, va_metar = m_km + 0.07, "bottom"
+            y_lcl, va_lcl = max(0.04, z_lcl_km - 0.06), "top"
+        else:
+            y_lcl, va_lcl = z_lcl_km + 0.07, "bottom"
+            y_metar, va_metar = max(0.04, m_km - 0.06), "top"
+    else:
+        y_lcl, va_lcl = z_lcl_km + 0.06, "bottom"
+        y_metar, va_metar = (m_km + 0.06 if m_km is not None else 0.0), "bottom"
+
+    ax.text(
+        x_txt, y_lcl, f"LCL: {z_lcl_m:.0f} m",
+        color="#b91c1c", fontsize=6.8, va=va_lcl, ha="left",
+        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.80),
+    )
+    if m_km is not None:
+        ax.text(
+            x_txt, y_metar, f"METAR ({cov}): {m_val:.0f} m",
+            color="#065f46", fontsize=6.8, va=va_metar, ha="left",
+            bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.80),
         )
 
-    # 蓝色阴影图例代理
-    ax.fill_between([], [], [], color="#93c5fd", alpha=0.35, label="探空云层 ($\\mathrm{RH}\\geq 87\\%$)")
-
     ax.set_ylim(0, 4.2)
-    t_min = min(np.min(td_sub), np.min(tp_c)) - 3.0
-    t_max = max(np.max(t_sub), np.max(tp_c)) + 3.0
     ax.set_xlim(t_min, t_max)
     ax.set_xlabel("温度 ($^\\circ\\mathrm{C}$)")
-    ax.set_title(panel_title, fontsize=8.3, pad=4)
+    ax.set_title(panel_title, fontsize=8.1, pad=4)
     ax.grid(True, linestyle=":")
-    ax.legend(loc="upper right", frameon=True, framealpha=0.9, fontsize=6.7, borderpad=0.3, labelspacing=0.22)
+    return [l1, l2, l3, l4, l5, l6]
 
 
 def make_fig3_station_validation(modeled_rows: list, all_profiles: dict, case_cd: dict, case_bj: dict):
-    """图 3（双栏通栏）：成都温江 vs 北京南郊典型实测探空廓线对比与 2026 全年分季节 LCL 箱线分布"""
-    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(7.35, 3.15), gridspec_kw={"width_ratios": [1.04, 1.04, 1.16]})
-    plt.subplots_adjust(wspace=0.33)
+    """图 3（双栏通栏）：成都温江 vs 北京南郊典型实测探空廓线对比与 2026 观测期分季节 LCL 箱线分布"""
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(7.35, 3.42), gridspec_kw={"width_ratios": [1.04, 1.04, 1.16]})
+    plt.subplots_adjust(wspace=0.33, top=0.765)
 
     lv_cd = all_profiles["CHM00056187"][case_cd["datetime_utc"]]
     lv_bj = all_profiles["CHM00054511"][case_bj["datetime_utc"]]
 
-    plot_single_sounding_panel(
+    handles = plot_single_sounding_panel(
         ax1, case_cd, lv_cd,
         f"(a) 成都温江 {case_cd['datetime_utc']}\n($T_0={case_cd['t0_c']}^\\circ\\mathrm{{C}},\\ \\mathrm{{RH}}_0={case_cd['rh0_pct']}\\%$)"
     )
@@ -414,6 +423,21 @@ def make_fig3_station_validation(modeled_rows: list, all_profiles: dict, case_cd
     plot_single_sounding_panel(
         ax2, case_bj, lv_bj,
         f"(b) 北京南郊 {case_bj['datetime_utc']}\n($T_0={case_bj['t0_c']}^\\circ\\mathrm{{C}},\\ \\mathrm{{RH}}_0={case_bj['rh0_pct']}\\%$)"
+    )
+
+    valid_handles = [h for h in handles if h is not None]
+    fig.legend(
+        valid_handles,
+        [h.get_label() for h in valid_handles],
+        loc="upper center",
+        bbox_to_anchor=(0.355, 0.995),
+        ncol=3,
+        frameon=True,
+        framealpha=0.95,
+        fontsize=6.95,
+        columnspacing=1.1,
+        handlelength=1.9,
+        borderpad=0.30,
     )
 
     # 子图 (c): 2026 年全年分季节（春 3-5、夏 6-8、秋 9-11、冬 12-2）成京两站 LCL 箱线图对比
@@ -511,7 +535,7 @@ def make_fig4_cloud_top_el():
 
     # 分区阴影与无遮挡、无贴边文字标注
     ax.axvspan(4.2, 5.25, color="#e5e7eb", alpha=0.45)
-    ax.text(4.74, 4.2, "层结稳定\n深对流抑制区", ha="center", va="center", fontsize=6.7, color="#374151")
+    ax.text(4.74, 4.1, "中低湿层结\n对流抑制区", ha="center", va="center", fontsize=6.7, color="#374151")
     ax.text(
         5.82, 5.25, "潜热释放驱动\n对流云顶跃升区", ha="center", va="center",
         fontsize=7.1, color="#9a3412",

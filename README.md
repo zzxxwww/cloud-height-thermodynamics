@@ -63,7 +63,7 @@ cloud-height-thermodynamics/
 │   └── fig4_cloud_top_el.pdf / .png           # 图 4: 环境递减率与地表湿度对云顶 EL 的敏感性
 └── latex/
     ├── main.tex                               # 中文双栏 LaTeX 论文源码 (ctexart + gbt7714)
-    ├── references.bib                         # 经核实的 12 篇权威参考文献 BibTeX 数据库（含全部官方 DOI）
+    ├── references.bib                         # 经核实的 14 篇权威参考文献 BibTeX 数据库（含全部官方 DOI）
     └── main.pdf                               # 编译生成的最终课程论文 PDF（严格 5 页双栏铺满）
 ```
 
