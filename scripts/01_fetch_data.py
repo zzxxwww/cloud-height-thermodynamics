@@ -3,7 +3,7 @@
 """
 01_fetch_data.py
 从公开权威数据库下载原始观测数据（或校验本地缓存）并生成 SHA-256 校验清单与预处理数据集：
-1. NOAA NCEI Integrated Global Radiosonde Archive (IGRA v2.2, 2026-01-01 至 2026-12-12 实测探空)：
+1. NOAA NCEI Integrated Global Radiosonde Archive (IGRA v2.2, 2026-01-01 至 2026-12-12 常规探空廓线，含标准气压层与温湿显著层)：
    - CHM00056187: 成都温江站 (WMO 56187, 30.7500°N, 103.8667°E, 地面海拔 549.0 m；
      据 NOAA ISD / CMA 台站元数据 548~549 m 及 WMO 1991-2020 标准气候值档案气压表高度 555.0 m 核定)
    - CHM00054511: 北京南郊观象台 (WMO 54511, 39.9333°N, 116.2833°E, 地面海拔 34.0 m；
@@ -98,71 +98,72 @@ def effective_wr95_rh_pct(t_c: float, rh_water_pct: float) -> float:
     return rh_water_pct * (es_w / max(1e-6, es_i))
 
 
-def detect_wr95_cloud_layers(levels: list) -> list:
+def detect_wr95_cloud_layers(levels: list, return_spacings: bool = False):
     """
-    严格按 Wang & Rossow (1995) 与 Zhang et al. (2010) 完整三判据识别探空云层，并单独标记边界特殊情形：
-    1. 有效相对湿度 RH_eff (T >= 0 °C 对液水，T < 0 °C 对冰面) 在连续湿层内处处满足 RH_eff >= 84%；
-    2. 云层底界相对下伏较干层、顶界相对上覆较干层的 RH_eff 跃变均超过 3%
-       （若湿层自地面起算且地面未饱和 RH_0 < 95%，须满足相对近地子云层极小值跃升 > 3%）；
-    3. 云层内部峰值满足 max(RH_eff) >= 87%；
-    4. 排除单层零厚度噪点及贴地浅薄辐射雾/轻雾层（参照 Zhang et al. 2010：云底 < 120 m 且厚度 < 400 m）；
-    5. 显式标记两类边界特殊情况：
-       - sfc_saturated: 地面达到近饱和 (ib == 0, RH_0 >= 95%) 的深厚接地云雾层（无下伏干层供计算底界跃变）；
-       - top_truncated: 湿层延伸至探空廓线最顶层 (j == n - 1，气球终止时尚未穿出云顶)。
+    严格按 Wang & Rossow (1995) 与 Zhang et al. (2010) 完整三判据及真正相邻层边界跃变识别探空云层：
+    1. 有效相对湿度 RH_eff (T >= 0 °C 对液水，T < 0 °C 对冰面) 在连续湿层 [i..j] 内处处满足 RH_eff >= 84%（至少含 2 个观测层 j > i）；
+    2. 严格检验湿层边界相邻观测层的单步跃变（禁止用湿层内部多步累计差值替代边界跃变）：
+       - 当 i > 0 时，云底第 1 层须相对紧邻下伏干层满足 rhe[i] - rhe[i - 1] > 3.0%；
+       - 当 j < n - 1 时，云顶最末层须相对紧邻上覆干层满足 rhe[j] - rhe[j + 1] > 3.0%；
+    3. 云层内部峰值满足 max(RH_eff[i..j]) >= 87%；
+    4. 参照 Zhang et al. (2010) 排除贴地浅薄辐射雾/轻雾层（云底 < 120 m 且厚度 < 400 m，或云顶 < 80 m）；
+    5. 显式分离完整满足上下边界跃变的普通云层 (normal) 与三类边界受限湿层：
+       - surface_connected: 湿层自最低探空有效层起算 (i == 0, 84% <= RH_eff,0 < 95%)，无下伏观测层可检验底界 3% 跃变；
+       - sfc_saturated: 地面达到近饱和 (i == 0, RH_eff,0 >= 95%) 的深厚接地云雾层（surface_connected 的近饱和子类）；
+       - top_truncated: 湿层延伸至探空廓线最顶层 (j == n - 1)，气球终止时尚未穿出云顶。
     返回按高度递增的云层列表: [(z_base_m, z_top_m, max_rh_eff_pct, boundary_flag), ...]
+    若 return_spacings=True，额外返回已检验边界相邻层高差元组 (base_dz_list, top_dz_list)。
     """
     n = len(levels)
     zs = [lv["z_agl"] for lv in levels]
     rhe = [lv["rh_eff_pct"] for lv in levels]
 
     cloud_layers = []
+    base_dzs = []
+    top_dzs = []
     i = 0
     while i < n:
         if rhe[i] >= 84.0:
             j = i
             while j + 1 < n and rhe[j + 1] >= 84.0:
                 j += 1
-            ib = None
-            is_sfc_sat = False
-            if i > 0:
-                rh_under = rhe[i - 1]
-                ib = next((k for k in range(i, j + 1) if rhe[k] - rh_under > 3.0), None)
-            else:
-                if rhe[0] >= 95.0:
-                    ib = 0
-                    is_sfc_sat = True
+
+            if j > i:
+                if i == 0:
+                    base_ok = True
+                    b_flag = "sfc_saturated" if rhe[0] >= 95.0 else "surface_connected"
                 else:
-                    min_sub = rhe[0]
-                    for k in range(1, j + 1):
-                        if rhe[k] < min_sub:
-                            min_sub = rhe[k]
-                        if rhe[k] - min_sub > 3.0:
-                            ib = k
-                            break
-            if ib is not None:
-                is_top_trunc = (j == n - 1)
-                if is_top_trunc:
-                    it = j
+                    base_ok = (rhe[i] - rhe[i - 1]) > 3.0
+                    b_flag = "normal"
+
+                if j == n - 1:
+                    top_ok = True
+                    is_top_trunc = True
                 else:
-                    rh_over = rhe[j + 1]
-                    it = next((k for k in range(j, ib - 1, -1) if rhe[k] - rh_over > 3.0), None)
-                if it is not None and it > ib:
-                    peak_rh = max(rhe[ib:it + 1])
+                    top_ok = (rhe[j] - rhe[j + 1]) > 3.0
+                    is_top_trunc = False
+
+                if base_ok and top_ok:
+                    peak_rh = max(rhe[i:j + 1])
                     if peak_rh >= 87.0:
-                        zb, zt = zs[ib], zs[it]
+                        zb, zt = zs[i], zs[j]
                         if not (zb < 120.0 and (zt - zb) < 400.0) and zt >= 80.0:
-                            if is_sfc_sat and is_top_trunc:
-                                bflag = "sfc_saturated+top_truncated"
-                            elif is_sfc_sat:
-                                bflag = "sfc_saturated"
+                            if is_top_trunc and b_flag != "normal":
+                                bflag = f"{b_flag}+top_truncated"
                             elif is_top_trunc:
                                 bflag = "top_truncated"
                             else:
-                                bflag = "normal"
+                                bflag = b_flag
                             cloud_layers.append((round(zb, 1), round(zt, 1), round(peak_rh, 1), bflag))
+                            if i > 0:
+                                base_dzs.append(round(zs[i] - zs[i - 1], 1))
+                            if j < n - 1:
+                                top_dzs.append(round(zs[j + 1] - zs[j], 1))
             i = j + 1
         else:
             i += 1
+    if return_spacings:
+        return cloud_layers, base_dzs, top_dzs
     return cloud_layers
 
 
@@ -175,10 +176,10 @@ def detect_low_level_inversion(
     tol_c: float = 0.15,
 ):
     """
-    计入层厚、温度梯度与 0.1 °C 量化容差的低空逆温层识别 (0 ~ z_limit_m AGL)：
-    从局部温度极小点向上追踪连续逆温段（允许单步 <= 0.15 °C 的探空温度量化微抖动），
+    计入层厚、温度梯度与 0.15 °C 量化容差的操作性低空逆温层识别 (0 ~ z_limit_m AGL)：
+    从局部温度极小点向上追踪连续逆温段（tol_c = 0.15 °C，用于容纳探空 0.1 °C 温度量化舍入微抖动），
     仅当逆温层厚度 Δz >= 40 m、累计温升 ΔT >= 0.5 °C 且平均逆温梯度 ΔT/Δz >= 2.5 K/km
-    时判定存在实质性低空逆温层，避免将薄层单步微扰误判为逆温层。
+    时判定存在低空连续逆温层，避免将薄层单步微扰误判为逆温层。
     """
     sub = [lv for lv in levels if lv["z_agl"] <= z_limit_m]
     if len(sub) < 2:
@@ -480,19 +481,21 @@ def parse_igra_zip(zip_path: str, station_id: str, elev_m: float, metar_lookup: 
                 for lv in levels:
                     lv["z_agl"] = max(0.0, lv["z_msl"] - elev_m)
 
-                # 按完整 Wang & Rossow (1995) 三判据（含 T < 0 °C 冰面相对湿度折算、> 3% 边界跃变与特殊边界标记）识别探空云层
+                # 按完整 Wang & Rossow (1995) 三判据（含 T < 0 °C 冰面折算、严格相邻层 > 3% 边界跃变与边界受限层分离标记）识别探空云层
                 wr95_all_layers = detect_wr95_cloud_layers(levels)
                 wr95_low_mid = [ly for ly in wr95_all_layers if ly[0] <= 6000.0]
                 wr95_base_m = wr95_low_mid[0][0] if wr95_low_mid else None
                 wr95_top_m = wr95_low_mid[0][1] if wr95_low_mid else None
                 wr95_boundary_flag = wr95_low_mid[0][3] if wr95_low_mid else "none"
                 wr95_n_layers = len(wr95_all_layers)
+                wr95_n_normal = sum(1 for ly in wr95_all_layers if ly[3] == "normal")
+                wr95_n_sfc_conn = sum(1 for ly in wr95_all_layers if "surface_connected" in ly[3])
                 wr95_n_sfc_sat = sum(1 for ly in wr95_all_layers if "sfc_saturated" in ly[3])
                 wr95_n_top_trunc = sum(1 for ly in wr95_all_layers if "top_truncated" in ly[3])
                 wr95_layers_str = ";".join(f"{b:.0f}-{t:.0f}m" for b, t, _, _ in wr95_all_layers)
                 max_rh_low5km = max((lv["rh_eff_pct"] for lv in levels if 50.0 <= lv["z_agl"] <= 5000.0), default=0.0)
 
-                # 低层逆温检测 (0 ~ 1500 m AGL，联合检验连续层厚 >= 50 m、温升 >= 0.5 °C 与梯度 >= 2.0 K/km)
+                # 操作性低空逆温检测 (0 ~ 1500 m AGL：连续层厚 >= 40 m、累计温升 >= 0.5 °C、平均梯度 >= 2.5 K/km，容差 0.15 °C)
                 has_low_inversion, inv_strength_c = detect_low_level_inversion(levels, z_limit_m=1500.0)
 
                 # 对流层 0 ~ 5 km 平均环境温度递减率 Gamma_e [K/km]
@@ -542,6 +545,8 @@ def parse_igra_zip(zip_path: str, station_id: str, elev_m: float, metar_lookup: 
                     "wr95_top_m": wr95_top_m,
                     "wr95_boundary_flag": wr95_boundary_flag,
                     "wr95_n_layers": wr95_n_layers,
+                    "wr95_n_normal": wr95_n_normal,
+                    "wr95_n_sfc_conn": wr95_n_sfc_conn,
                     "wr95_n_sfc_sat": wr95_n_sfc_sat,
                     "wr95_n_top_trunc": wr95_n_top_trunc,
                     "wr95_layers": wr95_layers_str,
@@ -620,7 +625,7 @@ def main():
         "p0_hpa", "t0_c", "td0_c", "dpd0_c", "rh0_pct",
         "gamma_e_k_km", "has_low_inv", "inv_strength_c", "max_rh_low5km",
         "wr95_base_m", "wr95_top_m", "wr95_boundary_flag", "wr95_n_layers",
-        "wr95_n_sfc_sat", "wr95_n_top_trunc", "wr95_layers",
+        "wr95_n_normal", "wr95_n_sfc_conn", "wr95_n_sfc_sat", "wr95_n_top_trunc", "wr95_layers",
         "metar_dt_min", "metar_reltime_dt_min",
         "metar_lowest_m", "metar_lowest_cov", "metar_ceiling_m", "metar_ceiling_cov", "metar_layers"
     ]
@@ -638,7 +643,9 @@ def main():
     for stn_id, meta in STATIONS.items():
         sub = [r for r in all_summaries if r["station_id"] == stn_id]
         with_wr_low = [r for r in sub if r["wr95_base_m"] is not None]
+        with_wr_low_norm = [r for r in sub if r["wr95_base_m"] is not None and r["wr95_boundary_flag"] == "normal"]
         with_wr_any = [r for r in sub if r["wr95_n_layers"] > 0]
+        with_wr_any_norm = [r for r in sub if r["wr95_n_normal"] > 0]
         with_metar = [r for r in sub if r["metar_lowest_m"] is not None]
         cavok_metar = [r for r in sub if r["metar_lowest_cov"] == "CAVOK"]
         both = [r for r in sub if r["wr95_base_m"] is not None and r["metar_lowest_m"] is not None]
@@ -647,8 +654,8 @@ def main():
         print(
             f"  [{stn_id} {meta['name_zh']}] N={len(sub)}, "
             f"Mean RH0={mean_rh:.1f}%, Mean (T0-Td0)={mean_dpd:.2f} K, "
-            f"WR95(base<=6km)={len(with_wr_low)} ({100*len(with_wr_low)/len(sub):.1f}%), "
-            f"WR95(all)={len(with_wr_any)} ({100*len(with_wr_any)/len(sub):.1f}%), "
+            f"WR95(base<=6km)={len(with_wr_low)} ({100*len(with_wr_low)/len(sub):.1f}%, normal={len(with_wr_low_norm)} [{100*len(with_wr_low_norm)/len(sub):.1f}%]), "
+            f"WR95(all)={len(with_wr_any)} ({100*len(with_wr_any)/len(sub):.1f}%, normal={len(with_wr_any_norm)} [{100*len(with_wr_any_norm)/len(sub):.1f}%]), "
             f"METAR cloud={len(with_metar)} (CAVOK/NSC={len(cavok_metar)}), Overlap={len(both)}"
         )
 

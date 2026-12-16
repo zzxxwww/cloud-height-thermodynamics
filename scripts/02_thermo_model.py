@@ -241,9 +241,11 @@ def diagnose_convective_buoyancy(
     min_cape_j_kg: float = 1.0,
 ):
     """
-    准静态无动量假设下的连续正浮力层与真实零浮力平衡高度（EL）诊断：
-    1. 从云底上方出发，选取第一个有效连续正浮力层段（CAPE >= 1 J/kg，过滤数值微扰噪点），
-       遇到上覆负浮力阻隔层即终止，不跨负浮力层跳选高层区间；
+    准静态无动量假设下的首个连续正浮力层与真实零浮力平衡高度（EL）诊断：
+    1. 从云底上方 (z_lcl + min_offset_m) 出发定位第一个连续正浮力层段 segments[0]；
+       严禁跨越中间负浮力阻隔层去寻找更高层的后续正浮力区段：
+       若首个正浮力层段 segments[0] 的 CAPE < min_cape_j_kg (1 J/kg)，直接终止并置 z_el = None、
+       标记 el_status = "subthreshold_positive_buoyancy"；
     2. 严格区分真实零浮力交点与计算域上界截断：
        - 仅当 last_pos + 1 < n 且 buoy_dt[last_pos + 1] <= 0.0 时线性插值求得真实 z_el，标记 el_status = "resolved"；
        - 若到达积分上界仍保持正浮力，则置 z_el = None，标记 el_status = "top_censored"，绝不把网格上界当作 EL。
@@ -260,18 +262,8 @@ def diagnose_convective_buoyancy(
     splits = np.where(np.diff(pos_idx) > 1)[0] + 1
     segments = np.split(pos_idx, splits)
 
-    first_seg = None
-    first_cape = 0.0
-    for seg in segments:
-        seg_cape = float(np.sum(G_0 * (buoy_dt[seg] / tv_env[seg]) * dz_m))
-        if seg_cape >= min_cape_j_kg:
-            first_seg = seg
-            first_cape = seg_cape
-            break
-
-    if first_seg is None:
-        return None, None, 0.0, "no_positive_buoyancy"
-
+    first_seg = segments[0]
+    first_cape = float(np.sum(G_0 * (buoy_dt[first_seg] / tv_env[first_seg]) * dz_m))
     first_pos = int(first_seg[0])
     last_pos = int(first_seg[-1])
 
@@ -280,6 +272,9 @@ def diagnose_convective_buoyancy(
         z_lfc = float(z_grid[first_pos - 1] + max(0.0, min(1.0, frac0)) * dz_m)
     else:
         z_lfc = float(z_lcl)
+
+    if first_cape < min_cape_j_kg:
+        return z_lfc, None, first_cape, "subthreshold_positive_buoyancy"
 
     if last_pos + 1 < n and buoy_dt[last_pos + 1] <= 0.0:
         frac1 = buoy_dt[last_pos] / max(1e-9, buoy_dt[last_pos] - buoy_dt[last_pos + 1])
@@ -487,9 +482,11 @@ def diagnose_sounding_parcel(levels: list):
             "z_lcl_num_m": round(z_lcl_num, 1),
             "z_lcl_espy_m": round(z_lcl_espy, 1),
             "z_lcl_bolton_m": round(z_lcl_bolton, 1),
+            "z_lfc_obs_m": None,
             "z_el_obs_m": None,
             "el_status": "short_profile",
             "cape_obs_j_kg": 0.0,
+            "cin_obs_j_kg": 0.0,
         }
 
     dz = 20.0
@@ -506,9 +503,13 @@ def diagnose_sounding_parcel(levels: list):
 
     par = integrate_parcel_profile(z_g, p_e, t0_k, rh0_frac, compute_dewpoint=False)
     buoy = par["tv_parcel_k"] - tv_e
-    _, z_el_obs, cape_obs, el_status = diagnose_convective_buoyancy(
+    z_lfc_obs, z_el_obs, cape_obs, el_status = diagnose_convective_buoyancy(
         z_g, buoy, tv_e, z_lcl_romps, dz, min_offset_m=150.0, min_cape_j_kg=1.0
     )
+    cin_obs = 0.0
+    if z_lfc_obs is not None:
+        mask_cin = (z_g <= z_lfc_obs) & (buoy < 0.0)
+        cin_obs = float(-np.sum(G_0 * (buoy[mask_cin] / tv_e[mask_cin]) * dz))
 
     return {
         "z_lcl_romps_m": round(z_lcl_romps, 1),
@@ -517,9 +518,11 @@ def diagnose_sounding_parcel(levels: list):
         "z_lcl_num_m": round(z_lcl_num, 1),
         "z_lcl_espy_m": round(z_lcl_espy, 1),
         "z_lcl_bolton_m": round(z_lcl_bolton, 1),
+        "z_lfc_obs_m": round(z_lfc_obs, 1) if z_lfc_obs is not None else None,
         "z_el_obs_m": round(z_el_obs, 1) if z_el_obs is not None else None,
         "el_status": el_status,
         "cape_obs_j_kg": round(cape_obs, 1),
+        "cin_obs_j_kg": round(cin_obs, 1),
     }
 
 
@@ -551,7 +554,7 @@ def run_batch_on_soundings():
     summary_csv = os.path.join(PROC_DIR, "soundings_2026_summary.csv")
     profiles_json = os.path.join(PROC_DIR, "profiles_2026.json")
     if not (os.path.exists(summary_csv) and os.path.exists(profiles_json)):
-        print("Processed sounding files not found yet. Skipping batch run.")
+        print("Processed sounding files not found yet. Run `python scripts/01_fetch_data.py` first.")
         return
 
     with open(profiles_json, "r", encoding="utf-8") as f:

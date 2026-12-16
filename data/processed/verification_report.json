@@ -40,23 +40,247 @@
     "percentage": 22.4,
     "note": "Share of soundings with water-saturation T_LCL < 0 C (where theoretical ice LDL is also evaluated), not actual ice-cloud occurrence frequency"
   },
+  "igra_vertical_resolution_and_boundary_dz_audit": {
+    "CHM00056187": {
+      "archive_type": "NOAA IGRA v2.2 conventional radiosonde profiles (standard pressure + thermodynamic significant levels)",
+      "levels_per_sounding": {
+        "count": 671,
+        "min": 53.0,
+        "p25": 159.0,
+        "median": 173.0,
+        "p75": 185.0,
+        "max": 278.0
+      },
+      "adjacent_level_dz_0_to_6km_m": {
+        "count": 31649,
+        "min": 0.0,
+        "p25": 44.0,
+        "median": 93.0,
+        "p75": 178.0,
+        "max": 783.0
+      },
+      "wr95_verified_cloud_base_boundary_dz_m": {
+        "count": 1120,
+        "min": 0.0,
+        "p25": 113.0,
+        "median": 199.0,
+        "p75": 310.0,
+        "max": 792.0
+      },
+      "wr95_verified_cloud_top_boundary_dz_m": {
+        "count": 1204,
+        "min": 5.0,
+        "p25": 67.0,
+        "median": 112.0,
+        "p75": 177.2,
+        "max": 1052.0
+      }
+    },
+    "CHM00054511": {
+      "archive_type": "NOAA IGRA v2.2 conventional radiosonde profiles (standard pressure + thermodynamic significant levels)",
+      "levels_per_sounding": {
+        "count": 666,
+        "min": 26.0,
+        "p25": 184.0,
+        "median": 202.0,
+        "p75": 218.0,
+        "max": 317.0
+      },
+      "adjacent_level_dz_0_to_6km_m": {
+        "count": 34675,
+        "min": 1.0,
+        "p25": 39.0,
+        "median": 83.0,
+        "p75": 159.0,
+        "max": 1233.0
+      },
+      "wr95_verified_cloud_base_boundary_dz_m": {
+        "count": 713,
+        "min": 1.0,
+        "p25": 92.0,
+        "median": 175.0,
+        "p75": 280.0,
+        "max": 755.0
+      },
+      "wr95_verified_cloud_top_boundary_dz_m": {
+        "count": 751,
+        "min": 5.0,
+        "p25": 56.0,
+        "median": 108.0,
+        "p75": 192.0,
+        "max": 684.0
+      }
+    }
+  },
   "el_resolution_audit": {
+    "fig4_sensitivity_curves_top_censored_points": 0,
+    "default_min_offset_m": 150.0,
+    "default_min_cape_j_kg": 1.0,
     "CHM00056187": {
       "status_counts": {
-        "no_positive_buoyancy": 262,
-        "resolved": 407,
+        "no_positive_buoyancy": 224,
+        "resolved": 372,
+        "subthreshold_positive_buoyancy": 73,
         "top_censored": 2
       },
-      "resolved_mean_el_m": 5068.3,
+      "resolved_mean_el_m": 5125.6,
       "resolved_max_el_m": 16593.2
     },
     "CHM00054511": {
       "status_counts": {
-        "no_positive_buoyancy": 406,
-        "resolved": 260
+        "no_positive_buoyancy": 399,
+        "resolved": 233,
+        "subthreshold_positive_buoyancy": 34
       },
-      "resolved_mean_el_m": 7328.2,
-      "resolved_max_el_m": 15444.2
+      "resolved_mean_el_m": 7152.6,
+      "resolved_max_el_m": 14941.8
+    },
+    "min_offset_m_sensitivity": {
+      "0m": {
+        "CHM00056187": {
+          "resolved_count": 372,
+          "resolved_mean_el_m": 5118.4
+        },
+        "CHM00054511": {
+          "resolved_count": 229,
+          "resolved_mean_el_m": 7124.4
+        }
+      },
+      "50m": {
+        "CHM00056187": {
+          "resolved_count": 373,
+          "resolved_mean_el_m": 5109.4
+        },
+        "CHM00054511": {
+          "resolved_count": 232,
+          "resolved_mean_el_m": 7085.3
+        }
+      },
+      "100m": {
+        "CHM00056187": {
+          "resolved_count": 373,
+          "resolved_mean_el_m": 5111.2
+        },
+        "CHM00054511": {
+          "resolved_count": 234,
+          "resolved_mean_el_m": 7120.9
+        }
+      },
+      "150m": {
+        "CHM00056187": {
+          "resolved_count": 372,
+          "resolved_mean_el_m": 5125.6
+        },
+        "CHM00054511": {
+          "resolved_count": 233,
+          "resolved_mean_el_m": 7152.6
+        }
+      },
+      "200m": {
+        "CHM00056187": {
+          "resolved_count": 372,
+          "resolved_mean_el_m": 5127.8
+        },
+        "CHM00054511": {
+          "resolved_count": 228,
+          "resolved_mean_el_m": 7361.9
+        }
+      }
+    }
+  },
+  "low_level_inversion_operational_audit": {
+    "operational_parameters": {
+      "z_limit_m": 1500.0,
+      "min_dz_m": 40.0,
+      "min_dt_c": 0.5,
+      "min_grad_k_km": 2.5,
+      "quantization_tol_c": 0.15
+    },
+    "threshold_perturbation_sensitivity": {
+      "baseline_dz40_dT0.5_grad2.5": {
+        "CHM00056187": {
+          "no_inversion_paired_n": 100,
+          "mean_bias_m": -497.6,
+          "rmse_m": 637.1
+        },
+        "CHM00054511": {
+          "no_inversion_paired_n": 13,
+          "mean_bias_m": -382.3,
+          "rmse_m": 455.3
+        }
+      },
+      "dz30_dT0.5_grad2.5": {
+        "CHM00056187": {
+          "no_inversion_paired_n": 96,
+          "mean_bias_m": -484.0,
+          "rmse_m": 618.3
+        },
+        "CHM00054511": {
+          "no_inversion_paired_n": 11,
+          "mean_bias_m": -404.0,
+          "rmse_m": 481.6
+        }
+      },
+      "dz50_dT0.5_grad2.5": {
+        "CHM00056187": {
+          "no_inversion_paired_n": 106,
+          "mean_bias_m": -516.3,
+          "rmse_m": 664.5
+        },
+        "CHM00054511": {
+          "no_inversion_paired_n": 16,
+          "mean_bias_m": -408.4,
+          "rmse_m": 482.6
+        }
+      },
+      "dz40_dT0.4_grad2.5": {
+        "CHM00056187": {
+          "no_inversion_paired_n": 98,
+          "mean_bias_m": -495.6,
+          "rmse_m": 634.6
+        },
+        "CHM00054511": {
+          "no_inversion_paired_n": 12,
+          "mean_bias_m": -391.0,
+          "rmse_m": 467.0
+        }
+      },
+      "dz40_dT0.6_grad2.5": {
+        "CHM00056187": {
+          "no_inversion_paired_n": 103,
+          "mean_bias_m": -497.1,
+          "rmse_m": 644.0
+        },
+        "CHM00054511": {
+          "no_inversion_paired_n": 15,
+          "mean_bias_m": -409.2,
+          "rmse_m": 487.9
+        }
+      },
+      "dz40_dT0.5_grad2.0": {
+        "CHM00056187": {
+          "no_inversion_paired_n": 99,
+          "mean_bias_m": -488.8,
+          "rmse_m": 625.3
+        },
+        "CHM00054511": {
+          "no_inversion_paired_n": 13,
+          "mean_bias_m": -382.3,
+          "rmse_m": 455.3
+        }
+      },
+      "dz40_dT0.5_grad3.0": {
+        "CHM00056187": {
+          "no_inversion_paired_n": 100,
+          "mean_bias_m": -497.6,
+          "rmse_m": 637.1
+        },
+        "CHM00054511": {
+          "no_inversion_paired_n": 15,
+          "mean_bias_m": -408.8,
+          "rmse_m": 487.7
+        }
+      }
     }
   },
   "metar_time_offset_audit": {
@@ -101,25 +325,61 @@
   },
   "wr95_boundary_audit": {
     "CHM00056187": {
-      "total_detected_cloud_layers_all_altitudes": 1381,
-      "normal_detached_layers_all_altitudes": 1353,
-      "surface_saturated_layers_all_altitudes": 25,
+      "total_detected_cloud_layers_all_altitudes": 1207,
+      "normal_complete_boundary_layers_all_altitudes": 1117,
+      "surface_connected_84_to_95pct_layers_all_altitudes": 63,
+      "surface_saturated_ge_95pct_layers_all_altitudes": 24,
       "profile_top_truncated_layers_all_altitudes": 3,
+      "soundings_with_low_mid_6km_any": {
+        "count": 556,
+        "pct": 82.9
+      },
+      "soundings_with_low_mid_6km_normal_only": {
+        "count": 468,
+        "pct": 69.7
+      },
+      "soundings_with_cloud_all_altitudes_any": {
+        "count": 590,
+        "pct": 87.9
+      },
+      "soundings_with_cloud_all_altitudes_normal_only": {
+        "count": 548,
+        "pct": 81.7
+      },
       "lowest_6km_cloud_boundary_flags": {
-        "normal": 578,
-        "none": 67,
-        "sfc_saturated": 25,
+        "normal": 468,
+        "surface_connected": 63,
+        "none": 115,
+        "sfc_saturated": 24,
         "top_truncated": 1
       }
     },
     "CHM00054511": {
-      "total_detected_cloud_layers_all_altitudes": 858,
-      "normal_detached_layers_all_altitudes": 844,
-      "surface_saturated_layers_all_altitudes": 14,
+      "total_detected_cloud_layers_all_altitudes": 751,
+      "normal_complete_boundary_layers_all_altitudes": 713,
+      "surface_connected_84_to_95pct_layers_all_altitudes": 24,
+      "surface_saturated_ge_95pct_layers_all_altitudes": 14,
       "profile_top_truncated_layers_all_altitudes": 0,
+      "soundings_with_low_mid_6km_any": {
+        "count": 303,
+        "pct": 45.5
+      },
+      "soundings_with_low_mid_6km_normal_only": {
+        "count": 265,
+        "pct": 39.8
+      },
+      "soundings_with_cloud_all_altitudes_any": {
+        "count": 402,
+        "pct": 60.4
+      },
+      "soundings_with_cloud_all_altitudes_normal_only": {
+        "count": 386,
+        "pct": 58.0
+      },
       "lowest_6km_cloud_boundary_flags": {
-        "none": 336,
-        "normal": 316,
+        "none": 363,
+        "normal": 265,
+        "surface_connected": 24,
         "sfc_saturated": 14
       }
     }

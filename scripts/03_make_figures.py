@@ -21,6 +21,7 @@ import scipy
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR = os.path.join(BASE_DIR, "data", "raw")
@@ -160,9 +161,10 @@ def make_fig1_mechanism():
     )
     ax.text(
         0.5 * (t_wet_70 + t_dry_70), z_arrow + 0.25,
-        "汽化潜热增温", ha="center", va="bottom", fontsize=7.2, color="#92400e"
+        "汽化潜热增温", ha="center", va="bottom", fontsize=7.1, color="#92400e",
+        bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.84),
     )
-    ax.text(-77, z_trop / 1000.0 - 0.55, "对流层顶 (11.5 km)", fontsize=7.1, color="#4b5563")
+    ax.text(-72.0, z_trop / 1000.0 - 0.65, "对流层顶 (11.5 km)", fontsize=6.9, color="#4b5563")
 
     ax.set_xlim(-80, 38)
     ax.set_ylim(0, 14.0)
@@ -285,6 +287,8 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
             if r["station_id"] != stn or int(r["month"]) not in month_set:
                 continue
             if r["wr95_base_m"] in (None, "", "None") or r["metar_lowest_m"] in (None, "", "None"):
+                continue
+            if r.get("wr95_boundary_flag") != "normal":
                 continue
             if r["metar_lowest_cov"] not in allowed_cov:
                 continue
@@ -441,6 +445,7 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
 
     ax.set_ylim(0, 4.2)
     ax.set_xlim(t_min, t_max)
+    ax.xaxis.set_major_locator(MultipleLocator(10.0))
     ax.set_xlabel("温度 ($^\\circ\\mathrm{C}$)")
     ax.set_title(panel_title, fontsize=8.1, pad=4)
     ax.grid(True, linestyle=":")
@@ -552,6 +557,7 @@ def make_fig4_cloud_top_el():
 
     ax.axhline(z_trop_m / 1000.0, color="#374151", lw=1.0, ls=":", label="预设对流层顶高度 $z_{\\mathrm{trop}}=12.0\\ \\mathrm{km}$")
 
+    total_fig4_censored = 0
     for rh_val, col, ls in rh_specs:
         rv0_g_kg = tm.moist_air_properties(p0, t_par0_k, rh_val)[1] * 1000.0
         label = f"地表 $\\mathrm{{RH}}_0 = {int(round(rh_val*100))}\\%$ ($r_{{v0}}={rv0_g_kg:.1f}\\ \\mathrm{{g/kg}}$)"
@@ -574,6 +580,7 @@ def make_fig4_cloud_top_el():
                 n_cens_curve += 1
             el_km.append(res["z_el_m"] / 1000.0 if res["z_el_m"] is not None else np.nan)
 
+        total_fig4_censored += n_cens_curve
         el_arr = np.array(el_km, dtype=float)
         el_at_65 = float(np.interp(6.5, gamma_vec, el_arr))
         print(f"[Fig 4 Diagnostics] RH0={rh_val*100:.0f}% -> r_v0={rv0_g_kg:.2f} g/kg, z_EL(Gamma_e=6.5)={el_at_65:.2f} km, top_censored={n_cens_curve}")
@@ -588,9 +595,9 @@ def make_fig4_cloud_top_el():
         bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="none", alpha=0.82)
     )
     ax.text(
-        6.55, 13.75, "对流层顶逆温盖帽限制区", ha="center", va="center",
-        fontsize=7.1, color="#1f2937",
-        bbox=dict(boxstyle="round,pad=0.18", facecolor="white", edgecolor="none", alpha=0.8)
+        6.08, 13.98, "对流层顶上方稳定层结与浮力消耗区", ha="center", va="center",
+        fontsize=6.85, color="#1f2937",
+        bbox=dict(boxstyle="round,pad=0.16", facecolor="white", edgecolor="none", alpha=0.84)
     )
 
     ax.set_xlim(4.2, 9.2)
@@ -601,9 +608,10 @@ def make_fig4_cloud_top_el():
     ax.legend(loc="lower right", frameon=True, framealpha=0.94, fontsize=6.8, borderpad=0.3)
 
     save_both(fig, "fig4_cloud_top_el")
+    return total_fig4_censored
 
 
-def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_profiles: dict):
+def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_profiles: dict, fig4_top_censored: int = 0):
     """
     自动导出表 1 的 LaTeX 行文件 (latex/table1_rows.tex) 与全流程校验摘要 (data/processed/verification_report.json)，
     消除手工转录误差并记录运行环境与原始数据 SHA-256 核验结果。
@@ -727,22 +735,85 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
         }
 
         tot_layers = sum(int(r.get("wr95_n_layers", 0)) for r in sub)
+        tot_normal = sum(int(r.get("wr95_n_normal", 0)) for r in sub)
+        tot_sfc_conn = sum(int(r.get("wr95_n_sfc_conn", 0)) for r in sub)
         tot_sfc_sat = sum(int(r.get("wr95_n_sfc_sat", 0)) for r in sub)
         tot_top_trunc = sum(int(r.get("wr95_n_top_trunc", 0)) for r in sub)
         low_flag_counts = {}
         for r in sub:
             fg = r.get("wr95_boundary_flag", "none") or "none"
             low_flag_counts[fg] = low_flag_counts.get(fg, 0) + 1
+        n_low_any = sum(1 for r in sub if r.get("wr95_base_m") not in (None, "", "None"))
+        n_low_norm = sum(1 for r in sub if r.get("wr95_base_m") not in (None, "", "None") and r.get("wr95_boundary_flag") == "normal")
+        n_any_alt = sum(1 for r in sub if int(r.get("wr95_n_layers", 0)) > 0)
+        n_norm_alt = sum(1 for r in sub if int(r.get("wr95_n_normal", 0)) > 0)
         wr95_boundary_audit[stn_id] = {
             "total_detected_cloud_layers_all_altitudes": tot_layers,
-            "normal_detached_layers_all_altitudes": tot_layers - tot_sfc_sat - tot_top_trunc,
-            "surface_saturated_layers_all_altitudes": tot_sfc_sat,
+            "normal_complete_boundary_layers_all_altitudes": tot_normal,
+            "surface_connected_84_to_95pct_layers_all_altitudes": tot_sfc_conn,
+            "surface_saturated_ge_95pct_layers_all_altitudes": tot_sfc_sat,
             "profile_top_truncated_layers_all_altitudes": tot_top_trunc,
+            "soundings_with_low_mid_6km_any": {
+                "count": n_low_any,
+                "pct": round(100.0 * n_low_any / max(1, len(sub)), 1),
+            },
+            "soundings_with_low_mid_6km_normal_only": {
+                "count": n_low_norm,
+                "pct": round(100.0 * n_low_norm / max(1, len(sub)), 1),
+            },
+            "soundings_with_cloud_all_altitudes_any": {
+                "count": n_any_alt,
+                "pct": round(100.0 * n_any_alt / max(1, len(sub)), 1),
+            },
+            "soundings_with_cloud_all_altitudes_normal_only": {
+                "count": n_norm_alt,
+                "pct": round(100.0 * n_norm_alt / max(1, len(sub)), 1),
+            },
             "lowest_6km_cloud_boundary_flags": low_flag_counts,
         }
 
+    # IGRA v2.2 常规探空垂直分辨率与 WR95 已验证云底/云顶相邻层间距 Delta_z 统计
+    def _quantiles_dict(vals: list) -> dict:
+        if not vals:
+            return {"count": 0, "min": None, "p25": None, "median": None, "p75": None, "max": None}
+        arr = np.array(vals, dtype=float)
+        return {
+            "count": int(len(arr)),
+            "min": round(float(np.min(arr)), 1),
+            "p25": round(float(np.percentile(arr, 25)), 1),
+            "median": round(float(np.median(arr)), 1),
+            "p75": round(float(np.percentile(arr, 75)), 1),
+            "max": round(float(np.max(arr)), 1),
+        }
+
+    igra_resolution_audit = {}
+    for stn_id in ("CHM00056187", "CHM00054511"):
+        nlevs = []
+        dz_0_6km = []
+        base_dz_all = []
+        top_dz_all = []
+        for _, prof in sorted(all_profiles[stn_id].items()):
+            nlevs.append(len(prof))
+            zs6 = [lv["z_agl"] for lv in prof if lv["z_agl"] <= 6000.0]
+            if len(zs6) > 1:
+                dz_0_6km.extend(np.diff(zs6).tolist())
+            _, b_dzs, t_dzs = fd.detect_wr95_cloud_layers(prof, return_spacings=True)
+            base_dz_all.extend(b_dzs)
+            top_dz_all.extend(t_dzs)
+        igra_resolution_audit[stn_id] = {
+            "archive_type": "NOAA IGRA v2.2 conventional radiosonde profiles (standard pressure + thermodynamic significant levels)",
+            "levels_per_sounding": _quantiles_dict(nlevs),
+            "adjacent_level_dz_0_to_6km_m": _quantiles_dict(dz_0_6km),
+            "wr95_verified_cloud_base_boundary_dz_m": _quantiles_dict(base_dz_all),
+            "wr95_verified_cloud_top_boundary_dz_m": _quantiles_dict(top_dz_all),
+        }
+
     subzero_count = sum(1 for r in modeled_rows if float(r.get("t_lcl_romps_c", 0.0)) < 0.0)
-    el_status_audit = {}
+    el_status_audit = {
+        "fig4_sensitivity_curves_top_censored_points": int(fig4_top_censored),
+        "default_min_offset_m": 150.0,
+        "default_min_cape_j_kg": 1.0,
+    }
     for stn_id in ("CHM00056187", "CHM00054511"):
         sub = [r for r in modeled_rows if r["station_id"] == stn_id]
         st_counts = {}
@@ -755,6 +826,97 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
             "resolved_mean_el_m": round(float(np.mean(resolved_els)), 1) if resolved_els else None,
             "resolved_max_el_m": round(float(np.max(resolved_els)), 1) if resolved_els else None,
         }
+
+    # EL 搜索偏移量 min_offset_m (0, 50, 100, 150, 200 m) 敏感性核验
+    offset_candidates = [0.0, 50.0, 100.0, 150.0, 200.0]
+    offset_buckets = {off: {"CHM00056187": [], "CHM00054511": []} for off in offset_candidates}
+    for r in modeled_rows:
+        stn_id = r["station_id"]
+        prof = all_profiles[stn_id][r["datetime_utc"]]
+        z_obs = np.array([lv["z_agl"] for lv in prof], dtype=float)
+        z_top = min(22000.0, float(z_obs[-1]))
+        if z_top < 3000.0:
+            continue
+        p_obs = np.array([lv["p_pa"] for lv in prof], dtype=float)
+        t_obs = np.array([lv["t_c"] + 273.15 for lv in prof], dtype=float)
+        rh_obs = np.array([lv["rh_pct"] / 100.0 for lv in prof], dtype=float)
+        dz_g = 20.0
+        z_g = np.arange(0.0, z_top, dz_g)
+        t_e = np.interp(z_g, z_obs, t_obs)
+        p_e = np.exp(np.interp(z_g, z_obs, np.log(p_obs)))
+        rh_e = np.interp(z_g, z_obs, rh_obs)
+        tv_e = np.array([
+            tm.virtual_temperature(t_e[k], p_e[k], rh_e[k] * float(tm.saturation_vapor_pressure(t_e[k])))
+            for k in range(len(z_g))
+        ])
+        par = tm.integrate_parcel_profile(z_g, p_e, prof[0]["t_c"] + 273.15, prof[0]["rh_pct"] / 100.0, compute_dewpoint=False)
+        buoy = par["tv_parcel_k"] - tv_e
+        z_lcl_val = float(r["z_lcl_romps_m"])
+        for off in offset_candidates:
+            _, zel_off, _, st_off = tm.diagnose_convective_buoyancy(
+                z_g, buoy, tv_e, z_lcl_val, dz_g, min_offset_m=off, min_cape_j_kg=1.0
+            )
+            if st_off == "resolved" and zel_off is not None:
+                offset_buckets[off][stn_id].append(zel_off)
+    el_status_audit["min_offset_m_sensitivity"] = {
+        f"{int(off)}m": {
+            stn_id: {
+                "resolved_count": len(offset_buckets[off][stn_id]),
+                "resolved_mean_el_m": round(float(np.mean(offset_buckets[off][stn_id])), 1) if offset_buckets[off][stn_id] else None,
+            }
+            for stn_id in ("CHM00056187", "CHM00054511")
+        }
+        for off in offset_candidates
+    }
+
+    # 操作性低空逆温判据参数及 7 组阈值微扰敏感性核验
+    inv_sens_specs = [
+        ("baseline_dz40_dT0.5_grad2.5", 40.0, 0.5, 2.5),
+        ("dz30_dT0.5_grad2.5", 30.0, 0.5, 2.5),
+        ("dz50_dT0.5_grad2.5", 50.0, 0.5, 2.5),
+        ("dz40_dT0.4_grad2.5", 40.0, 0.4, 2.5),
+        ("dz40_dT0.6_grad2.5", 40.0, 0.6, 2.5),
+        ("dz40_dT0.5_grad2.0", 40.0, 0.5, 2.0),
+        ("dz40_dT0.5_grad3.0", 40.0, 0.5, 3.0),
+    ]
+    inv_sens_results = {}
+    for tag_s, dz_th, dt_th, gr_th in inv_sens_specs:
+        inv_sens_results[tag_s] = {}
+        for stn_id in ("CHM00056187", "CHM00054511"):
+            difs = []
+            for r in modeled_rows:
+                if r["station_id"] != stn_id:
+                    continue
+                if r["metar_lowest_m"] in (None, "", "None") or r["metar_lowest_cov"] not in ("SCT", "BKN", "OVC"):
+                    continue
+                if float(r["metar_lowest_m"]) > 3500.0:
+                    continue
+                has_i, _ = fd.detect_low_level_inversion(
+                    all_profiles[stn_id][r["datetime_utc"]],
+                    z_limit_m=1500.0,
+                    min_dz_m=dz_th,
+                    min_dt_c=dt_th,
+                    min_grad_k_km=gr_th,
+                    tol_c=0.15,
+                )
+                if not has_i:
+                    difs.append(float(r["z_lcl_romps_m"]) - float(r["metar_lowest_m"]))
+            arr_d = np.array(difs, dtype=float)
+            inv_sens_results[tag_s][stn_id] = {
+                "no_inversion_paired_n": int(len(arr_d)),
+                "mean_bias_m": round(float(np.mean(arr_d)), 1) if len(arr_d) else None,
+                "rmse_m": round(float(np.sqrt(np.mean(arr_d ** 2))), 1) if len(arr_d) else None,
+            }
+    low_inv_audit = {
+        "operational_parameters": {
+            "z_limit_m": 1500.0,
+            "min_dz_m": 40.0,
+            "min_dt_c": 0.5,
+            "min_grad_k_km": 2.5,
+            "quantization_tol_c": 0.15,
+        },
+        "threshold_perturbation_sensitivity": inv_sens_results,
+    }
 
     report = {
         "environment": {
@@ -772,7 +934,9 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
             "percentage": round(100.0 * subzero_count / max(1, len(modeled_rows)), 1),
             "note": "Share of soundings with water-saturation T_LCL < 0 C (where theoretical ice LDL is also evaluated), not actual ice-cloud occurrence frequency",
         },
+        "igra_vertical_resolution_and_boundary_dz_audit": igra_resolution_audit,
         "el_resolution_audit": el_status_audit,
+        "low_level_inversion_operational_audit": low_inv_audit,
         "metar_time_offset_audit": metar_time_audit,
         "wr95_boundary_audit": wr95_boundary_audit,
         "table1_curated_cases": [
@@ -813,7 +977,7 @@ def main():
 
     case_cd, case_bj, table_cases = select_representative_cases(modeled_rows, all_profiles)
     make_fig3_station_validation(modeled_rows, all_profiles, case_cd, case_bj)
-    make_fig4_cloud_top_el()
+    fig4_cens = make_fig4_cloud_top_el()
 
     # 保存表 1 代表性真实个例及图 3 双站廓线 CSV（统一使用 LF 换行符，保证跨平台复现零伪 diff）
     table_csv = os.path.join(PROC_DIR, "table1_representative_cases.csv")
@@ -837,7 +1001,7 @@ def main():
                     round(lv.get("rh_eff_pct", lv["rh_pct"]), 1),
                 ])
 
-    export_table1_latex_and_report(table_cases, modeled_rows, all_profiles)
+    export_table1_latex_and_report(table_cases, modeled_rows, all_profiles, fig4_top_censored=fig4_cens)
 
     print("\n=== 表 1 代表性真实探空与机场 METAR 对比个例 ===")
     for c in table_cases:

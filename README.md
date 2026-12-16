@@ -13,9 +13,9 @@
    - 计入水蒸气与液态水比热容差引起的变潜热关系 $L_v(T) = L_{v0} + (c_{pv}-c_l)(T-T_{\mathrm{ref}})$，精确积分 Rankine–Kirchhoff（Clausius–Clapeyron）饱和蒸气压方程；
    - 在 204 组标准气压温湿度工况网格下，第一性原理步进数值解与 **Romps (2017, *JAS*)** 基于 Lambert $W_{-1}$ 分支的精确解析解一致性检验最大偏差仅为 **$3.06\times 10^{-5}\ \mathrm{m}$**；
    - 越过抬升凝结高度（LCL，理论对流云底）后耦合相变潜热源项积分湿绝热递减率 $\Gamma_m$，并在显式给定环境参数（环境基温、递减率 $\Gamma_e$、环境相对湿度 $\mathrm{RH}_e=50\%$、对流层顶高度 $z_{\mathrm{trop}}$ 与平流层逆温率）的两段式静力自洽大气中，基于虚温浮力判据沿首个可达连续正浮力段闭合求解未稀释气块的真实零浮力平衡云顶高度（EL，积分顶界仍具正浮力的探空单独标记为 `top_censored` 不混入已解统计；EL 属理想气块理论模拟结果，未经独立卫星或测云雷达云顶实测验证）。
-2. **双站权威实测对比验证（2026-01-01 至 2026-12-12 共 1,337 次高分辨率探空 + 双站各 692 个整点时次 METAR 配对）**：
-   - **成都温江探空站（`CHM00056187`）**：亚热带湿润四川盆地，海拔 $549.0\ \mathrm{m}$（据 NOAA ISD 台站元数据核定），有效探空 $N=671$ 次，按 `00Z/12Z` 名义标准时次与成都双流国际机场（`ZUUU`，距站约 $18\ \mathrm{km}$）整点 METAR 报文一一配对（探空气球按 WMO 业务规范通常提前约 $45\ \mathrm{min}$ 施放，中位数 $45.0\ \mathrm{min}$）；
-   - **北京南郊探空站（`CHM00054511`）**：温带半干旱季风平原，海拔 $34.0\ \mathrm{m}$（由 IGRA v2.2 原始地表层 `LVLTYP2=1` 实测位势高度核定），有效探空 $N=666$ 次，按 `00Z/12Z` 名义标准时次与北京首都国际机场（`ZBAA`，距站约 $30\ \mathrm{km}$）整点 METAR 报文一一配对（放球时间差中位数 $45.0\ \mathrm{min}$）。
+2. **双站权威实测对比验证（2026-01-01 至 2026-12-12 共 1,337 次常规探空廓线 + 双站各 692 个整点时次 METAR 配对）**：
+   - **成都温江探空站（`CHM00056187`）**：亚热带湿润四川盆地，海拔 $549.0\ \mathrm{m}$（据 NOAA ISD 台站元数据核定），有效常规探空 $N=671$ 次（标准气压层与温湿显著层，$0\text{--}6\ \mathrm{km}$ 相邻层高差中位数 $93.0\ \mathrm{m}$），按 `00Z/12Z` 名义标准时次与成都双流国际机场（`ZUUU`，距站约 $18\ \mathrm{km}$）整点 METAR 报文一一配对（探空气球按 WMO 业务规范通常提前约 $45\ \mathrm{min}$ 施放，中位数 $45.0\ \mathrm{min}$）；
+   - **北京南郊探空站（`CHM00054511`）**：温带半干旱季风平原，海拔 $34.0\ \mathrm{m}$（由 IGRA v2.2 原始地表层 `LVLTYP2=1` 实测位势高度核定），有效常规探空 $N=666$ 次（$0\text{--}6\ \mathrm{km}$ 相邻层高差中位数 $83.0\ \mathrm{m}$），按 `00Z/12Z` 名义标准时次与北京首都国际机场（`ZBAA`，距站约 $30\ \mathrm{km}$）整点 METAR 报文一一配对（放球时间差中位数 $45.0\ \mathrm{min}$）。
 
 ---
 
@@ -28,7 +28,7 @@
 | 观测期平均地表温露差 $\overline{T_0 - T_{d0}}$ | **4.30 K** | **8.89 K** | 温露差直接决定气块达饱和所需绝热降温量 |
 | 观测期理论云底 $z_{\mathrm{LCL}}$ 中位数（均值） | **369 m**（545 m） | **938 m**（1106 m） | 北京观测期理论云底中位数约为成都的 **2.54 倍** |
 | 冬季 / 夏季 $z_{\mathrm{LCL}}$ 中位数 | **376 m / 374 m** | **1281 m / 674 m** | 成都四季恒定低云；北京冬干高云底、夏湿云底骤降 |
-| 探空 WR95 三判据检出中低云比例（全高度） | **90.0%**（91.5%） | **49.5%**（64.9%） | 完整 Wang & Rossow (1995) 含冰面折算与 $>3\%$ 边界跃变 |
+| 探空 WR95 三判据检出中低云比例（全高度） | **82.9%**（87.9%；完整边界普通层 69.7%） | **45.5%**（60.4%；完整边界普通层 39.8%） | 严格相邻层 $>3\%$ 边界跃变，分离接地与顶截断层 |
 | 全量中低云配对绝热 LCL 平均偏差（RMSE） | **-636 m**（783 m，$N=141$；无逆温 $N=100$ 为 -498 m） | **-366 m**（469 m，$N=41$；无逆温 $N=13$ 为 -382 m） | 与边界层干空气夹卷稀释、低空逆温及站场时空差异相一致 |
 
 ---
@@ -72,24 +72,38 @@ cloud-height-thermodynamics/
 
 ---
 
-## 四、一键复现指南
+## 四、定稿版本锁定与一键复现指南
 
-### 1. Python 与编译环境依赖
-仅需 Python 3.9+ 及科学计算基础库 `numpy`、`scipy`、`matplotlib`（本文验证环境：`Python 3.9.0`、`numpy 2.0.2`、`scipy 1.13.1`、`matplotlib 3.9.4`、LaTeX 引擎 `Tectonic 0.17.0 / XeTeX`，详见 `data/processed/verification_report.json`）：
+### 1. 定稿固定版本与环境依赖
+- **定稿验收 Git 标签（Tag）**：`v1.0-final`（可通过 `git checkout v1.0-final` 精确还原与终稿 `latex/main.pdf` 一一对应的代码、数据表与图表版本）
+- **验证运行环境**（详见自动生成的 `data/processed/verification_report.json`）：
+  - `Python 3.9.0`、`numpy 2.0.2`、`scipy 1.13.1`、`matplotlib 3.9.4`
+  - LaTeX 编译引擎：`Tectonic 0.15+ / XeTeX`（兼容 TeX Live / MiKTeX `xelatex + bibtex`）
+
 ```bash
 pip install numpy scipy matplotlib
 ```
 
-### 2. 重新解析原始数据、运行热力学模型并生成全部图表
-（`data/raw/` 中已完整保存原始压缩包与 SHA-256 校验文件，脚本会自动校验并复用本地原始数据；如需强制重下可删除 `data/raw/` 下对应文件）：
+### 2. 原始数据文件完整性清单（`data/raw/manifest.json`）
+
+| 原始文件名 | 字节数（Bytes） | SHA-256 校验值 |
+| :--- | ---: | :--- |
+| `igra2-data-format.txt` | `13,740` | `dfd7b4d2dd18a255477455a7caefd12cb21c30549a1e70cbc3a51db9f41c1dfe` |
+| `CHM00056187-data-beg2026.txt.zip` | `2,303,256` | `934e51390c465b3850bb58781517e9095f165e6d6792f98937941e312f757577` |
+| `ZUUU_metar_2026.csv` | `976,293` | `50b63c00e997e217eec7f9e1645c2295ed7bfb42371f84d6f70dd15a79a1246d` |
+| `CHM00054511-data-beg2026.txt.zip` | `2,698,235` | `447379e632e482b870c479892aee20a8f691ef2231377bfa5a5dde91ac6cdb90` |
+| `ZBAA_metar_2026.csv` | `921,360` | `935e94e0574f3731e4535e0c352447994d37f765414c0d4596d6e150c576d954` |
+
+### 3. 重新解析原始数据、运行热力学模型并生成全部图表、表格与核验报告
+（`data/raw/` 中已完整保存上述 5 份原始文件，按顺序执行以下 3 个入口脚本即可确定性地重生成 `data/processed/*.csv`、`data/processed/verification_report.json`、`figures/fig1..4.pdf` 及 `latex/table1_rows.tex`）：
 ```bash
 python scripts/01_fetch_data.py
 python scripts/02_thermo_model.py
 python scripts/03_make_figures.py
 ```
 
-### 3. 编译 LaTeX 论文
-使用 `xelatex` + `bibtex`（TeX Live / MiKTeX）或 `tectonic` 在 `latex/` 目录下编译：
+### 4. 编译 LaTeX 论文 PDF
+使用 `tectonic` 或 `xelatex` + `bibtex` 在 `latex/` 目录下编译生成 5 页终稿 `latex/main.pdf`：
 ```bash
 cd latex
 tectonic main.tex

@@ -100,3 +100,13 @@
 3. **升级层厚—温度梯度双阈值低空逆温判据并收敛统计归因措辞**：
    - 在 `01_fetch_data.py` 中新增 `detect_low_level_inversion()`（同时用于 `03_make_figures.py` 个例云下逆温核查），要求 $0\text{--}1.5\ \mathrm{km}$ AGL 连续增温层满足层厚 $\Delta z \ge 40\ \mathrm{m}$、累计升温 $\Delta T \ge 0.5\,^\circ\mathrm{C}$ 且平均逆温梯度 $\Delta T/\Delta z \ge 2.5\ \mathrm{K/km}$（含 BUFR $0.1\,^\circ\mathrm{C}$ 量化容差），避免单步微弱温度跳变误判；同步更新无逆温子集配对统计（成都 $N=100$: 平均偏低 $498\pm 400\ \mathrm{m}$、$\mathrm{MAE}=507\ \mathrm{m}$、$\mathrm{RMSE}=637\ \mathrm{m}$；北京 $N=13$: 平均偏低 $382\pm 257\ \mathrm{m}$），并注明 `±` 为样本标准差 $s$；
    - 将图 3(a) 无天气图佐证的“锋面湿云层”收敛为“探空识别的连续湿云层”，将实测云底高于理论 LCL 的原因表述为与边界层干空气夹卷稀释、混合层垂直均质化及站场空间差异等多因素相一致，并清理全库残余的“全年”表述（统一为 `2026-01-01` 至 `2026-12-12` 观测期），重新编译 `latex/main.pdf` 核验保持 **5 页双栏满版、零 `Overfull \hbox`**。
+
+## 12. WR95 严格相邻层边界跃变、EL 首段不跨负浮力障碍、分辨率核验与 `v1.0-final` 定稿锁定记录
+1. **WR95 探空云层识别升级为真正边界相邻观测层单步跃变判据**：
+   - 修正 `01_fetch_data.py` 中 `detect_wr95_cloud_layers()` 的边界判断：不再使用湿层内部相对外侧锚点的多步累计差值，而是严格要求连续湿层 `[i..j]`（$\mathrm{RH}_{\mathrm{eff}}\ge 84\%$ 且 $j>i$）在底界（$i>0$）满足 `rhe[i] - rhe[i-1] > 3.0%`、在顶界（$j<n-1$）满足 `rhe[j] - rhe[j+1] > 3.0%`；
+   - 对湿层始于最低探空有效层（$i=0$，无下伏观测层可验底界 $3\%$ 跃变）的情形新增 `surface_connected`（$84\%\le\mathrm{RH}_{\mathrm{eff},0}<95\%$，共 87 层）与近饱和子类 `sfc_saturated`（$\mathrm{RH}_{\mathrm{eff},0}\ge 95\%$，共 38 层），与 `top_truncated`（3 层）一并同上下边界完整可验的普通云层 `normal`（1,830 层，占全库检出 1,958 层的 $93.5\%$）分开统计；表 1 全部 6 个精选案例与图 3(a)(b) 云层阴影区间在严格邻层判据下保持完全一致，双站中低云检出率更新为成都 $82.9\%$（普通层 $69.7\%$）、北京 $45.5\%$（普通层 $39.8\%$）。
+2. **EL 严格限制为首个连续正浮力段并补充偏移敏感性与云下 CIN 记录**：
+   - 修正 `02_thermo_model.py` 中 `diagnose_convective_buoyancy()`：仅检验云底上方首个连续正浮力段 `segments[0]`，若其 $\mathrm{CAPE}<1.0\ \mathrm{J/kg}$ 则直接标记 `el_status = "subthreshold_positive_buoyancy"` 并返回 `z_el = None`（消除此前 62 条探空跳过微弱首段跨越负浮力层的问题），同时在 `soundings_2026_modeled.csv` 中显式输出 `z_lfc_obs_m` 与 `cin_obs_j_kg`，并在 `verification_report.json` 中记录 `min_offset_m`（$0/50/100/150/200\ \mathrm{m}$）敏感性矩阵（成都已解均值波动 $<0.4\%$，北京波动 $<3.8\%$）。
+3. **IGRA 常规探空定位、逆温阈值敏感性与图表/文献终稿打磨**：
+   - 将“高分辨率探空”统一修正为“NOAA IGRA v2.2 常规探空廓线（由标准气压层与温湿显著层组成）”，在 `verification_report.json` 中输出各站层位数、`0–6 km` 邻层高差（中位数 $83\text{--}93\ \mathrm{m}$）以及已验 WR95 云底/云顶相邻层间距 $\Delta z$ 分位数与低空操作性逆温判据的 7 组阈值微扰敏感性；
+   - 精细对齐正文 $\Gamma_d \approx 9.57\text{--}9.76\ \mathrm{K/km}$、低空 $\Gamma_m \approx 3.6\text{--}4.3\ \mathrm{K/km}$ 及常温中高湿（$\mathrm{RH}_0$ 为 $50\%\text{--}80\%$）每降 $10\%$ 云底抬升 $250\text{--}350\ \mathrm{m}$ 的精确区间；将图 4 顶部标注改为“对流层顶上方稳定层结与浮力消耗区”，优化图 1 标签间距、图 3(b) 温度刻度及参考文献 `[12]` 样式；在 `README.md` 锁定全部原始文件 SHA-256 与定稿标签 `v1.0-final`。
