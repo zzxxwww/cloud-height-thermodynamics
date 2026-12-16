@@ -28,7 +28,13 @@ PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
 FIG_DIR = os.path.join(BASE_DIR, "figures")
 LATEX_DIR = os.path.join(BASE_DIR, "latex")
 
-# 动态加载 02_thermo_model.py
+# 动态加载 01_fetch_data.py (复用低空逆温层厚梯度识别函数) 与 02_thermo_model.py
+spec_fd = importlib.util.spec_from_file_location(
+    "fetch_data", os.path.join(BASE_DIR, "scripts", "01_fetch_data.py")
+)
+fd = importlib.util.module_from_spec(spec_fd)
+spec_fd.loader.exec_module(fd)
+
 spec = importlib.util.spec_from_file_location(
     "thermo_model", os.path.join(BASE_DIR, "scripts", "02_thermo_model.py")
 )
@@ -263,34 +269,42 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
     2. 分别提取成都盆地层积低云、成都夏季对流云、北京夏季季风中低云、北京干冷季低湿高云底（RH0 <= 60%）、
        北京云顶逆温封顶低云（显式要求云顶存在 >= 2.0 °C 封顶逆温层且云底下方无贴地逆温阻断）及冬季强逆温晴空对照共 6 个精选时次。
     """
-    def filter_by_observations(stn, month_set, min_metar, max_metar, max_rh0=100.0, allow_inv=False, min_cap_inv_c=0.0):
+    def filter_by_observations(
+        stn,
+        month_set,
+        min_metar,
+        max_metar,
+        max_rh0=100.0,
+        allow_inv=False,
+        min_cap_inv_c=0.0,
+        allowed_cov=("BKN", "OVC", "SCT"),
+        min_cloud_thick_m=0.0,
+    ):
         cands = []
         for r in modeled_rows:
             if r["station_id"] != stn or int(r["month"]) not in month_set:
                 continue
             if r["wr95_base_m"] in (None, "", "None") or r["metar_lowest_m"] in (None, "", "None"):
                 continue
-            if r["metar_lowest_cov"] not in ("BKN", "OVC", "SCT"):
+            if r["metar_lowest_cov"] not in allowed_cov:
                 continue
             if float(r["rh0_pct"]) > max_rh0:
                 continue
             m_val = float(r["metar_lowest_m"])
             w_val = float(r["wr95_base_m"])
             w_top = float(r["wr95_top_m"])
+            if (w_top - w_val) < min_cloud_thick_m:
+                continue
             if not (min_metar <= m_val <= max_metar):
                 continue
             prof = all_profiles[stn][r["datetime_utc"]]
             if len(prof) < 25:
                 continue
             if min_cap_inv_c > 0.0:
-                # 显式检验云顶封顶逆温强度 >= min_cap_inv_c，且云底下方无 > 0.5 °C 贴地逆温阻断且云层顶 <= 2500 m
+                # 显式检验云顶封顶逆温强度 >= min_cap_inv_c，且云底下方无连续阻断性逆温层（复用层厚-梯度联合判据）且云层顶 <= 2500 m
                 if w_top > 2500.0:
                     continue
-                sub_inv = any(
-                    (prof[k]["t_c"] - prof[k - 1]["t_c"]) > 0.5
-                    for k in range(1, len(prof))
-                    if prof[k]["z_agl"] <= w_val
-                )
+                sub_inv, _ = fd.detect_low_level_inversion(prof, z_limit_m=w_val)
                 if sub_inv:
                     continue
                 cap_dt, _, _ = compute_capping_inversion_info(prof, w_top)
@@ -304,11 +318,15 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
         cands.sort(key=lambda x: x[0])
         return [x[1] for x in cands]
 
-    cd_spring_autumn = filter_by_observations("CHM00056187", (3, 4, 5, 9, 10, 11), 250.0, 950.0, max_rh0=89.0)
+    cd_spring_autumn = filter_by_observations(
+        "CHM00056187", (3, 4, 5, 9, 10, 11), 250.0, 950.0, max_rh0=89.0, allowed_cov=("BKN", "OVC")
+    )
     cd_summer = filter_by_observations("CHM00056187", (6, 7, 8), 250.0, 1200.0)
-    bj_summer = filter_by_observations("CHM00054511", (6, 7, 8, 9), 600.0, 2200.0)
+    bj_summer = filter_by_observations("CHM00054511", (6, 7, 8), 600.0, 2200.0)
     bj_high_base = filter_by_observations("CHM00054511", (1, 2, 3, 4, 10, 11, 12), 900.0, 3500.0, max_rh0=60.0, allow_inv=True)
-    bj_inv_cloud = filter_by_observations("CHM00054511", (1, 2, 11, 12), 900.0, 2000.0, allow_inv=True, min_cap_inv_c=2.0)
+    bj_inv_cloud = filter_by_observations(
+        "CHM00054511", (1, 2, 11, 12), 900.0, 2000.0, allow_inv=True, min_cap_inv_c=2.0, min_cloud_thick_m=200.0
+    )
 
     inv_cands = [
         r for r in modeled_rows
@@ -463,7 +481,7 @@ def make_fig3_station_validation(modeled_rows: list, all_profiles: dict, case_cd
         borderpad=0.30,
     )
 
-    # 子图 (c): 2026 年全年分季节（春 3-5、夏 6-8、秋 9-11、冬 12-2）成京两站 LCL 箱线图对比
+    # 子图 (c): 2026 年观测期（01-01 至 12-12）分季节（春 3-5、夏 6-8、秋 9-11、冬 12-2）成京两站 LCL 箱线图对比
     seasons = [
         ("春季", (3, 4, 5)),
         ("夏季", (6, 7, 8)),
@@ -538,6 +556,7 @@ def make_fig4_cloud_top_el():
         rv0_g_kg = tm.moist_air_properties(p0, t_par0_k, rh_val)[1] * 1000.0
         label = f"地表 $\\mathrm{{RH}}_0 = {int(round(rh_val*100))}\\%$ ($r_{{v0}}={rv0_g_kg:.1f}\\ \\mathrm{{g/kg}}$)"
         el_km = []
+        n_cens_curve = 0
         for ge in gamma_vec:
             res = tm.integrate_two_layer_parcel(
                 p0_pa=p0,
@@ -547,15 +566,17 @@ def make_fig4_cloud_top_el():
                 z_trop_m=z_trop_m,
                 gamma_strat_k_km=-2.5,
                 env_rh_frac=0.50,
-                z_max_m=15000.0,
+                z_max_m=16000.0,
                 dz_m=15.0,
                 t_parcel0_k=t_par0_k,
             )
+            if res["el_status"] == "top_censored":
+                n_cens_curve += 1
             el_km.append(res["z_el_m"] / 1000.0 if res["z_el_m"] is not None else np.nan)
 
         el_arr = np.array(el_km, dtype=float)
         el_at_65 = float(np.interp(6.5, gamma_vec, el_arr))
-        print(f"[Fig 4 Diagnostics] RH0={rh_val*100:.0f}% -> r_v0={rv0_g_kg:.2f} g/kg, z_EL(Gamma_e=6.5)={el_at_65:.2f} km")
+        print(f"[Fig 4 Diagnostics] RH0={rh_val*100:.0f}% -> r_v0={rv0_g_kg:.2f} g/kg, z_EL(Gamma_e=6.5)={el_at_65:.2f} km, top_censored={n_cens_curve}")
         ax.plot(gamma_vec, el_arr, color=col, ls=ls, lw=1.65, label=label)
 
     # 分区阴影与无遮挡、无贴边文字标注
@@ -614,13 +635,14 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
 
         lbl = c["table_label"]
         if "盆地层积低云" in lbl:
-            note = f"{metar_base_tex}（图 3a，混合层夹卷抬升）"
+            note = f"{metar_base_tex}（图 3a，实测云底高于 LCL）"
         elif "夏季对流云" in lbl and c.get("z_el_obs_m") not in (None, "", "None"):
             note = f"{metar_base_tex}（平衡 EL {float(c['z_el_obs_m'])/1000.0:.1f} km）"
         elif "夏季季风低云" in lbl and c.get("z_el_obs_m") not in (None, "", "None"):
             note = f"{metar_base_tex}（多层云，EL {float(c['z_el_obs_m'])/1000.0:.1f} km）"
         elif "干冷季高云底" in lbl:
-            note = f"{metar_base_tex}（图 3b，冰面 LCL {float(c['z_lcl_ice_m']):.0f} m）"
+            ldl_str = f"，冰面 LDL {float(c['z_ldl_ice_m']):.0f} m" if c.get("z_ldl_ice_m") not in (None, "", "None") else ""
+            note = f"{metar_base_tex}（图 3b{ldl_str}）"
         elif "逆温盖帽低云" in lbl:
             prof_lv = all_profiles[c["station_id"]][c["datetime_utc"]]
             cap_dt, zb_inv, zt_inv = compute_capping_inversion_info(prof_lv, float(c["wr95_top_m"]))
@@ -638,7 +660,7 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
     header_tex = [
         r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcccccccc@{}}",
         r"  \toprule",
-        r"  \multirow{2}{*}{测站与天气类型} & 2026 时次 & $p_0$ & $T_0$ & $T_{d0}$ & $\mathrm{RH}_0$ & 精确 $z_{\mathrm{LCL}}$ & Espy $z_{\mathrm{LCL}}$ & WR95 云层 & \multirow{2}{*}{邻近机场 METAR 实测云底与层结特征} \\",
+        r"  \multirow{2}{*}{测站与天气类型} & 2026 时次 & $p_0$ & $T_0$ & $T_{d0}$ & $\mathrm{RH}_0$ & 精确 $z_{\mathrm{LCL}}$ & Espy $z_{\mathrm{LCL}}$ & WR95 云层 & \multirow{2}{*}{邻近机场 METAR 报告云底与层结特征} \\",
         r"   & (UTC) & (hPa) & ($^\circ\mathrm{C}$) & ($^\circ\mathrm{C}$) & (\%) & (m) & (m) & (m) &  \\",
         r"  \midrule",
     ]
@@ -720,6 +742,20 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
         }
 
     subzero_count = sum(1 for r in modeled_rows if float(r.get("t_lcl_romps_c", 0.0)) < 0.0)
+    el_status_audit = {}
+    for stn_id in ("CHM00056187", "CHM00054511"):
+        sub = [r for r in modeled_rows if r["station_id"] == stn_id]
+        st_counts = {}
+        for r in sub:
+            st = r.get("el_status", "unknown") or "unknown"
+            st_counts[st] = st_counts.get(st, 0) + 1
+        resolved_els = [float(r["z_el_obs_m"]) for r in sub if r.get("el_status") == "resolved" and r.get("z_el_obs_m") not in (None, "", "None")]
+        el_status_audit[stn_id] = {
+            "status_counts": st_counts,
+            "resolved_mean_el_m": round(float(np.mean(resolved_els)), 1) if resolved_els else None,
+            "resolved_max_el_m": round(float(np.max(resolved_els)), 1) if resolved_els else None,
+        }
+
     report = {
         "environment": {
             "python": sys.version.split()[0],
@@ -731,10 +767,12 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
         "raw_data_sha256_all_verified": all_ok,
         "raw_files": raw_checks,
         "total_soundings": len(modeled_rows),
-        "subzero_lcl_soundings": {
+        "water_lcl_below_0c_soundings": {
             "count": subzero_count,
             "percentage": round(100.0 * subzero_count / max(1, len(modeled_rows)), 1),
+            "note": "Share of soundings with water-saturation T_LCL < 0 C (where theoretical ice LDL is also evaluated), not actual ice-cloud occurrence frequency",
         },
+        "el_resolution_audit": el_status_audit,
         "metar_time_offset_audit": metar_time_audit,
         "wr95_boundary_audit": wr95_boundary_audit,
         "table1_curated_cases": [
@@ -744,7 +782,9 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
                 "reltime_utc": c.get("reltime_utc", ""),
                 "z_lcl_exact_m": float(c["z_lcl_romps_m"]),
                 "t_lcl_exact_c": float(c.get("t_lcl_romps_c", 0.0)),
-                "z_lcl_ice_m": float(c.get("z_lcl_ice_m", 0.0)),
+                "z_ldl_ice_m": float(c["z_ldl_ice_m"]) if c.get("z_ldl_ice_m") not in (None, "", "None") else None,
+                "z_el_obs_m": float(c["z_el_obs_m"]) if c.get("z_el_obs_m") not in (None, "", "None") else None,
+                "el_status": c.get("el_status", ""),
                 "wr95_base_m": float(c["wr95_base_m"]) if c["wr95_base_m"] not in (None, "", "None") else None,
                 "wr95_top_m": float(c["wr95_top_m"]) if c["wr95_top_m"] not in (None, "", "None") else None,
                 "wr95_boundary_flag": c.get("wr95_boundary_flag", "none"),
@@ -811,9 +851,9 @@ def main():
         )
 
     # 输出分季节精确统计数供论文正文引用
-    print("\n=== 2026 年双站分季节 LCL 中位数与均值 [m] ===")
+    print("\n=== 2026 观测期(01-01..12-12)双站分季节 LCL 中位数与均值 [m] ===")
     for stn, name in [("CHM00056187", "成都温江"), ("CHM00054511", "北京南郊")]:
-        for s_name, m_set in [("春(3-5)", (3,4,5)), ("夏(6-8)", (6,7,8)), ("秋(9-11)", (9,10,11)), ("冬(12-2)", (12,1,2)), ("全年", tuple(range(1,13)))]:
+        for s_name, m_set in [("春(3-5)", (3,4,5)), ("夏(6-8)", (6,7,8)), ("秋(9-11)", (9,10,11)), ("冬(12-2)", (12,1,2)), ("观测期全集", tuple(range(1,13)))]:
             vals = [float(r["z_lcl_romps_m"]) for r in modeled_rows if r["station_id"] == stn and int(r["month"]) in m_set]
             rh_vals = [float(r["rh0_pct"]) for r in modeled_rows if r["station_id"] == stn and int(r["month"]) in m_set]
             t_vals = [float(r["t0_c"]) for r in modeled_rows if r["station_id"] == stn and int(r["month"]) in m_set]

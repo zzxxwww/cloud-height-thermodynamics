@@ -35,9 +35,29 @@
     }
   ],
   "total_soundings": 1337,
-  "subzero_lcl_soundings": {
+  "water_lcl_below_0c_soundings": {
     "count": 299,
-    "percentage": 22.4
+    "percentage": 22.4,
+    "note": "Share of soundings with water-saturation T_LCL < 0 C (where theoretical ice LDL is also evaluated), not actual ice-cloud occurrence frequency"
+  },
+  "el_resolution_audit": {
+    "CHM00056187": {
+      "status_counts": {
+        "no_positive_buoyancy": 262,
+        "resolved": 407,
+        "top_censored": 2
+      },
+      "resolved_mean_el_m": 5068.3,
+      "resolved_max_el_m": 16593.2
+    },
+    "CHM00054511": {
+      "status_counts": {
+        "no_positive_buoyancy": 406,
+        "resolved": 260
+      },
+      "resolved_mean_el_m": 7328.2,
+      "resolved_max_el_m": 15444.2
+    }
   },
   "metar_time_offset_audit": {
     "CHM00056187_ZUUU": {
@@ -111,7 +131,9 @@
       "reltime_utc": "11:15",
       "z_lcl_exact_m": 491.6,
       "t_lcl_exact_c": 7.43,
-      "z_lcl_ice_m": 603.7,
+      "z_ldl_ice_m": null,
+      "z_el_obs_m": 2329.4,
+      "el_status": "resolved",
       "wr95_base_m": 842.0,
       "wr95_top_m": 3710.0,
       "wr95_boundary_flag": "normal",
@@ -123,7 +145,9 @@
       "reltime_utc": "11:15",
       "z_lcl_exact_m": 884.7,
       "t_lcl_exact_c": 17.88,
-      "z_lcl_ice_m": 1176.0,
+      "z_ldl_ice_m": null,
+      "z_el_obs_m": 3290.1,
+      "el_status": "resolved",
       "wr95_base_m": 766.0,
       "wr95_top_m": 4419.0,
       "wr95_boundary_flag": "normal",
@@ -135,7 +159,9 @@
       "reltime_utc": "11:15",
       "z_lcl_exact_m": 566.8,
       "t_lcl_exact_c": 20.65,
-      "z_lcl_ice_m": 909.5,
+      "z_ldl_ice_m": null,
+      "z_el_obs_m": 12721.3,
+      "el_status": "resolved",
       "wr95_base_m": 560.0,
       "wr95_top_m": 904.0,
       "wr95_boundary_flag": "normal",
@@ -147,7 +173,9 @@
       "reltime_utc": "23:16",
       "z_lcl_exact_m": 1048.0,
       "t_lcl_exact_c": -9.11,
-      "z_lcl_ice_m": 925.9,
+      "z_ldl_ice_m": 925.9,
+      "z_el_obs_m": null,
+      "el_status": "no_positive_buoyancy",
       "wr95_base_m": 947.0,
       "wr95_top_m": 2662.0,
       "wr95_boundary_flag": "normal",
@@ -159,7 +187,9 @@
       "reltime_utc": "11:15",
       "z_lcl_exact_m": 593.5,
       "t_lcl_exact_c": -7.38,
-      "z_lcl_ice_m": 493.3,
+      "z_ldl_ice_m": 493.3,
+      "z_el_obs_m": null,
+      "el_status": "no_positive_buoyancy",
       "wr95_base_m": 721.0,
       "wr95_top_m": 1198.0,
       "wr95_boundary_flag": "normal",
@@ -171,7 +201,9 @@
       "reltime_utc": "23:15",
       "z_lcl_exact_m": 770.7,
       "t_lcl_exact_c": -16.91,
-      "z_lcl_ice_m": 557.2,
+      "z_ldl_ice_m": 557.2,
+      "z_el_obs_m": null,
+      "el_status": "no_positive_buoyancy",
       "wr95_base_m": null,
       "wr95_top_m": null,
       "wr95_boundary_flag": "none",

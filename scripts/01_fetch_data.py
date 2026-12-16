@@ -166,6 +166,54 @@ def detect_wr95_cloud_layers(levels: list) -> list:
     return cloud_layers
 
 
+def detect_low_level_inversion(
+    levels: list,
+    z_limit_m: float = 1500.0,
+    min_dz_m: float = 40.0,
+    min_dt_c: float = 0.5,
+    min_grad_k_km: float = 2.5,
+    tol_c: float = 0.15,
+):
+    """
+    计入层厚、温度梯度与 0.1 °C 量化容差的低空逆温层识别 (0 ~ z_limit_m AGL)：
+    从局部温度极小点向上追踪连续逆温段（允许单步 <= 0.15 °C 的探空温度量化微抖动），
+    仅当逆温层厚度 Δz >= 40 m、累计温升 ΔT >= 0.5 °C 且平均逆温梯度 ΔT/Δz >= 2.5 K/km
+    时判定存在实质性低空逆温层，避免将薄层单步微扰误判为逆温层。
+    """
+    sub = [lv for lv in levels if lv["z_agl"] <= z_limit_m]
+    if len(sub) < 2:
+        return False, 0.0
+    has_inv = False
+    max_dt = 0.0
+    n = len(sub)
+    i = 0
+    while i < n - 1:
+        if sub[i + 1]["t_c"] > sub[i]["t_c"]:
+            z0, t0 = sub[i]["z_agl"], sub[i]["t_c"]
+            peak_idx = i + 1
+            peak_t = sub[i + 1]["t_c"]
+            j = i + 1
+            while j + 1 < n:
+                if sub[j + 1]["t_c"] >= peak_t:
+                    peak_t = sub[j + 1]["t_c"]
+                    peak_idx = j + 1
+                    j += 1
+                elif peak_t - sub[j + 1]["t_c"] <= tol_c:
+                    j += 1
+                else:
+                    break
+            dz = sub[peak_idx]["z_agl"] - z0
+            dt = peak_t - t0
+            grad_k_km = (dt / (dz / 1000.0)) if dz > 1e-3 else 0.0
+            if dz >= min_dz_m and dt >= min_dt_c and grad_k_km >= min_grad_k_km:
+                has_inv = True
+                max_dt = max(max_dt, dt)
+            i = peak_idx
+        else:
+            i += 1
+    return has_inv, max_dt
+
+
 def sha256_of_file(filepath: str) -> str:
     h = hashlib.sha256()
     with open(filepath, "rb") as f:
@@ -444,15 +492,8 @@ def parse_igra_zip(zip_path: str, station_id: str, elev_m: float, metar_lookup: 
                 wr95_layers_str = ";".join(f"{b:.0f}-{t:.0f}m" for b, t, _, _ in wr95_all_layers)
                 max_rh_low5km = max((lv["rh_eff_pct"] for lv in levels if 50.0 <= lv["z_agl"] <= 5000.0), default=0.0)
 
-                # 低层逆温检测 (0 ~ 1500 m AGL 内是否存在 dT/dz > 0 的逆温层)
-                has_low_inversion = False
-                inv_strength_c = 0.0
-                for i in range(1, len(levels)):
-                    if levels[i]["z_agl"] <= 1500.0:
-                        dt_layer = levels[i]["t_c"] - levels[i - 1]["t_c"]
-                        if dt_layer > 0.3:
-                            has_low_inversion = True
-                            inv_strength_c = max(inv_strength_c, dt_layer)
+                # 低层逆温检测 (0 ~ 1500 m AGL，联合检验连续层厚 >= 50 m、温升 >= 0.5 °C 与梯度 >= 2.0 K/km)
+                has_low_inversion, inv_strength_c = detect_low_level_inversion(levels, z_limit_m=1500.0)
 
                 # 对流层 0 ~ 5 km 平均环境温度递减率 Gamma_e [K/km]
                 lv_5k = min(levels, key=lambda x: abs(x["z_agl"] - 5000.0))

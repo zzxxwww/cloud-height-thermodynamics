@@ -168,11 +168,12 @@ def lcl_bolton1980(p0_pa: float, temp0_k: float, rh0_frac: float) -> float:
     return max(0.0, (c_pm / G_0) * (temp0_k - t_lcl))
 
 
-def lcl_ice_romps_exact(p0_pa: float, temp0_k: float, rh0_water_frac: float):
+def ldl_ice_romps_exact(p0_pa: float, temp0_k: float, rh0_water_frac: float):
     """
-    相对冰面饱和的精确抬升凝华高度解析解（Romps 2017, JAS, Eq. 23，用于 T_LCL < 0 °C 时与液态水 LCL 对照）。
+    相对冰面饱和的理论抬升凝华高度解析解（Lifting Deposition Level, LDL；Romps 2017, JAS, Eq. 23）。
+    仅当液态水抬升凝结温度 T_LCL < 0 °C (273.15 K) 时具有热力学相变对照意义；
     输入 rh0_water_frac 为常规相对液态水饱和的初始相对湿度。
-    返回: (z_lcl_ice_m, t_lcl_ice_k, p_lcl_ice_pa)
+    返回: (z_ldl_ice_m, t_ldl_ice_k, p_ldl_ice_pa)
     """
     e0, _, _, r_m, c_pm, _ = moist_air_properties(p0_pa, temp0_k, rh0_water_frac)
     alpha_i = (L_S0 - (C_PV - C_I) * T_REF) / R_V
@@ -189,10 +190,10 @@ def lcl_ice_romps_exact(p0_pa: float, temp0_k: float, rh0_water_frac: float):
     arg = min(-1e-15, max(arg, -1.0 / math.e + 1e-15))
     w_val = float(np.real(lambertw(arg, k=-1)))
 
-    t_lcl_i = (c_i / w_val) * temp0_k
-    p_lcl_i = p0_pa * ((t_lcl_i / temp0_k) ** (c_pm / r_m))
-    z_lcl_i = (c_pm / G_0) * (temp0_k - t_lcl_i)
-    return z_lcl_i, t_lcl_i, p_lcl_i
+    t_ldl_i = (c_i / w_val) * temp0_k
+    p_ldl_i = p0_pa * ((t_ldl_i / temp0_k) ** (c_pm / r_m))
+    z_ldl_i = (c_pm / G_0) * (temp0_k - t_ldl_i)
+    return z_ldl_i, t_ldl_i, p_ldl_i
 
 
 def dtdp_moist_pseudoadiabatic(temp_k: float, p_pa: float) -> float:
@@ -240,34 +241,39 @@ def diagnose_convective_buoyancy(
     min_cape_j_kg: float = 1.0,
 ):
     """
-    在云底 z_lcl 上方严格按虚温差 B_T = T_vp - T_ve > 0 分段识别连续正浮力层，
-    对多峰层结按能量最大的主正浮力对流层分段积分 CAPE（过滤 < 1 J/kg 微扰噪点），
-    并在正负浮力真实变号处线性插值求下界 LFC 与上界平衡高度 EL。
+    准静态无动量假设下的连续正浮力层与真实零浮力平衡高度（EL）诊断：
+    1. 从云底上方出发，选取第一个有效连续正浮力层段（CAPE >= 1 J/kg，过滤数值微扰噪点），
+       遇到上覆负浮力阻隔层即终止，不跨负浮力层跳选高层区间；
+    2. 严格区分真实零浮力交点与计算域上界截断：
+       - 仅当 last_pos + 1 < n 且 buoy_dt[last_pos + 1] <= 0.0 时线性插值求得真实 z_el，标记 el_status = "resolved"；
+       - 若到达积分上界仍保持正浮力，则置 z_el = None，标记 el_status = "top_censored"，绝不把网格上界当作 EL。
+    返回: (z_lfc, z_el, seg_cape, el_status)
     """
     if z_lcl is None:
-        return None, None, 0.0
+        return None, None, 0.0, "no_lcl"
     n = len(z_grid)
     start_idx = max(1, int((z_lcl + min_offset_m) // dz_m))
     pos_idx = np.where(buoy_dt[start_idx:] > 0.0)[0] + start_idx
     if len(pos_idx) == 0:
-        return None, None, 0.0
+        return None, None, 0.0, "no_positive_buoyancy"
 
     splits = np.where(np.diff(pos_idx) > 1)[0] + 1
     segments = np.split(pos_idx, splits)
 
-    best_seg = None
-    best_cape = -1.0
+    first_seg = None
+    first_cape = 0.0
     for seg in segments:
         seg_cape = float(np.sum(G_0 * (buoy_dt[seg] / tv_env[seg]) * dz_m))
-        if seg_cape > best_cape:
-            best_cape = seg_cape
-            best_seg = seg
+        if seg_cape >= min_cape_j_kg:
+            first_seg = seg
+            first_cape = seg_cape
+            break
 
-    if best_cape < min_cape_j_kg:
-        return None, None, 0.0
+    if first_seg is None:
+        return None, None, 0.0, "no_positive_buoyancy"
 
-    first_pos = int(best_seg[0])
-    last_pos = int(best_seg[-1])
+    first_pos = int(first_seg[0])
+    last_pos = int(first_seg[-1])
 
     if first_pos > 0 and buoy_dt[first_pos - 1] <= 0.0:
         frac0 = -buoy_dt[first_pos - 1] / max(1e-9, buoy_dt[first_pos] - buoy_dt[first_pos - 1])
@@ -275,13 +281,12 @@ def diagnose_convective_buoyancy(
     else:
         z_lfc = float(z_lcl)
 
-    if last_pos + 1 < n:
+    if last_pos + 1 < n and buoy_dt[last_pos + 1] <= 0.0:
         frac1 = buoy_dt[last_pos] / max(1e-9, buoy_dt[last_pos] - buoy_dt[last_pos + 1])
         z_el = float(z_grid[last_pos] + max(0.0, min(1.0, frac1)) * dz_m)
-    else:
-        z_el = float(z_grid[last_pos])
+        return z_lfc, z_el, first_cape, "resolved"
 
-    return z_lfc, z_el, best_cape
+    return z_lfc, None, first_cape, "top_censored"
 
 
 def integrate_parcel_profile(
@@ -294,7 +299,7 @@ def integrate_parcel_profile(
     """
     在给定环境气压廓线 (z_grid, p_env) 上统一积分气块绝热抬升轨迹（全库唯一气块积分内核）：
     - 饱和前：Poisson 干绝热降温 + 摩尔分数守恒 e(p) = x_v0 * p；
-    - 穿越 LCL 步：线性插值精确定位亚步长凝结点 (z_lcl, t_lcl, p_lcl)，剩余亚步长转入二阶 Runge-Kutta 湿绝热积分；
+    - 穿越 LCL 步：采用亚步长线性插值定位 LCL (z_lcl, t_lcl, p_lcl)，剩余亚步长转入二阶 Runge-Kutta 湿绝热积分；
     - 饱和后：采用含完整 (1 + r_s/eps) 因子的 dtdp_moist_pseudoadiabatic 二阶 Runge-Kutta 积分。
     """
     n = len(z_grid)
@@ -426,9 +431,9 @@ def integrate_two_layer_parcel(
     t_lcl = par["t_lcl_k"]
     r_v0 = par["r_v0"]
 
-    # 3. 严格依据虚温差 B_T = T_vp - T_ve 分段诊断云底上方主正浮力区 [LFC, EL]
+    # 3. 严格依据虚温差 B_T = T_vp - T_ve 诊断首个连续可达正浮力区 [LFC, EL] 及解析状态
     buoy_dt = tv_parcel - tv_env
-    z_lfc, z_el, cape = diagnose_convective_buoyancy(
+    z_lfc, z_el, cape, el_status = diagnose_convective_buoyancy(
         z_grid, buoy_dt, tv_env, z_lcl, dz_m, min_offset_m=150.0, min_cape_j_kg=1.0
     )
 
@@ -445,39 +450,45 @@ def integrate_two_layer_parcel(
         "t_lcl_c": (t_lcl - 273.15) if t_lcl is not None else None,
         "z_lfc_m": z_lfc,
         "z_el_m": z_el,
+        "el_status": el_status,
         "cape_j_kg": cape,
     }
 
 
 def diagnose_sounding_parcel(levels: list):
-    """在真实 IGRA 探空廓线上调用统一积分器积分地表气块湿绝热抬升，返回 LCL（含冰面对照）、EL 及 CAPE"""
+    """在真实 IGRA 探空廓线上调用统一积分器积分地表气块湿绝热抬升，返回 LCL（及零下冰面 LDL 对照）、可达 EL 与状态标记"""
     sfc = levels[0]
     p0_pa = sfc["p_pa"]
     t0_k = sfc["t_c"] + 273.15
     rh0_frac = sfc["rh_pct"] / 100.0
 
     z_lcl_romps, t_lcl_k, _ = lcl_romps2017_exact(p0_pa, t0_k, rh0_frac)
-    z_lcl_ice, _, _ = lcl_ice_romps_exact(p0_pa, t0_k, rh0_frac)
+    if t_lcl_k < 273.15:
+        z_ldl_ice, _, _ = ldl_ice_romps_exact(p0_pa, t0_k, rh0_frac)
+        z_ldl_ice_out = round(z_ldl_ice, 1)
+    else:
+        z_ldl_ice_out = None
     z_lcl_num, _, _ = lcl_numerical_first_law(p0_pa, t0_k, rh0_frac, dz_m=1.0)
     z_lcl_espy = lcl_espy_approx(sfc["t_c"], sfc["td_c"])
     z_lcl_bolton = lcl_bolton1980(p0_pa, t0_k, rh0_frac)
 
-    # 在真实探空气压网格上积分湿绝热气块求真实大气准静态平衡高度 EL
+    # 在真实探空气压网格上积分湿绝热气块（积分上限取 min(22 km, 探空最高点)，覆盖盛夏副热带对流层顶，且绝不将上界充作 EL）
     z_obs = np.array([lv["z_agl"] for lv in levels], dtype=float)
     p_obs = np.array([lv["p_pa"] for lv in levels], dtype=float)
     t_obs = np.array([lv["t_c"] + 273.15 for lv in levels], dtype=float)
     rh_obs = np.array([lv["rh_pct"] / 100.0 for lv in levels], dtype=float)
 
-    z_top = min(16000.0, float(z_obs[-1]))
+    z_top = min(22000.0, float(z_obs[-1]))
     if z_top < 3000.0:
         return {
             "z_lcl_romps_m": round(z_lcl_romps, 1),
             "t_lcl_romps_c": round(t_lcl_k - 273.15, 2),
-            "z_lcl_ice_m": round(z_lcl_ice, 1),
+            "z_ldl_ice_m": z_ldl_ice_out,
             "z_lcl_num_m": round(z_lcl_num, 1),
             "z_lcl_espy_m": round(z_lcl_espy, 1),
             "z_lcl_bolton_m": round(z_lcl_bolton, 1),
             "z_el_obs_m": None,
+            "el_status": "short_profile",
             "cape_obs_j_kg": 0.0,
         }
 
@@ -495,18 +506,19 @@ def diagnose_sounding_parcel(levels: list):
 
     par = integrate_parcel_profile(z_g, p_e, t0_k, rh0_frac, compute_dewpoint=False)
     buoy = par["tv_parcel_k"] - tv_e
-    _, z_el_obs, cape_obs = diagnose_convective_buoyancy(
+    _, z_el_obs, cape_obs, el_status = diagnose_convective_buoyancy(
         z_g, buoy, tv_e, z_lcl_romps, dz, min_offset_m=150.0, min_cape_j_kg=1.0
     )
 
     return {
         "z_lcl_romps_m": round(z_lcl_romps, 1),
         "t_lcl_romps_c": round(t_lcl_k - 273.15, 2),
-        "z_lcl_ice_m": round(z_lcl_ice, 1),
+        "z_ldl_ice_m": z_ldl_ice_out,
         "z_lcl_num_m": round(z_lcl_num, 1),
         "z_lcl_espy_m": round(z_lcl_espy, 1),
         "z_lcl_bolton_m": round(z_lcl_bolton, 1),
         "z_el_obs_m": round(z_el_obs, 1) if z_el_obs is not None else None,
+        "el_status": el_status,
         "cape_obs_j_kg": round(cape_obs, 1),
     }
 
@@ -575,11 +587,12 @@ def run_batch_on_soundings():
         lcls = np.array([float(r["z_lcl_romps_m"]) for r in sub])
         winter = np.array([float(r["z_lcl_romps_m"]) for r in sub if int(r["month"]) in (12, 1, 2)])
         summer = np.array([float(r["z_lcl_romps_m"]) for r in sub if int(r["month"]) in (6, 7, 8)])
-        els = np.array([float(r["z_el_obs_m"]) for r in sub if r["z_el_obs_m"] not in (None, "", "None")])
+        els = np.array([float(r["z_el_obs_m"]) for r in sub if r["el_status"] == "resolved" and r["z_el_obs_m"] not in (None, "", "None")])
+        n_cens = sum(1 for r in sub if r["el_status"] == "top_censored")
         print(
-            f"  [{stn} {label}] 全年 LCL: 均值={np.mean(lcls):.0f} m, 中位数={np.median(lcls):.0f} m (IQR: {np.percentile(lcls,25):.0f}~{np.percentile(lcls,75):.0f} m) | "
+            f"  [{stn} {label}] 观测期(01-01..12-12) LCL: 均值={np.mean(lcls):.0f} m, 中位数={np.median(lcls):.0f} m (IQR: {np.percentile(lcls,25):.0f}~{np.percentile(lcls,75):.0f} m) | "
             f"冬季中位数={np.median(winter):.0f} m, 夏季中位数={np.median(summer):.0f} m | "
-            f"检出正浮力对流潜势样本={len(els)} 次 (平均理论 EL={np.mean(els) if len(els) else 0:.0f} m)"
+            f"真实解析可达 EL 样本={len(els)} 次 (平均可达 EL={np.mean(els) if len(els) else 0:.0f} m, 探空顶截断未归零={n_cens} 次)"
         )
 
         # 对存在低中层云 (METAR 报告最低云底 <= 3500 m 且为 SCT/BKN/OVC) 的配对误差统计 (含全部样本与无低空逆温子集)
