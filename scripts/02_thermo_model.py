@@ -184,6 +184,60 @@ def virtual_temperature(temp_k: float, p_pa: float, e_pa: float) -> float:
     return temp_k / max(0.2, 1.0 - (e_pa / max(1.0, p_pa)) * (1.0 - EPS))
 
 
+def diagnose_convective_buoyancy(
+    z_grid: np.ndarray,
+    buoy_dt: np.ndarray,
+    tv_env: np.ndarray,
+    z_lcl: float,
+    dz_m: float,
+    min_offset_m: float = 150.0,
+    min_cape_j_kg: float = 1.0,
+):
+    """
+    在云底 z_lcl 上方严格按虚温差 B_T = T_vp - T_ve > 0 分段识别连续正浮力层，
+    对多峰层结按能量最大的主正浮力对流层分段积分 CAPE（过滤 < 1 J/kg 微扰噪点），
+    并在正负浮力真实变号处线性插值求下界 LFC 与上界平衡高度 EL。
+    """
+    if z_lcl is None:
+        return None, None, 0.0
+    n = len(z_grid)
+    start_idx = max(1, int((z_lcl + min_offset_m) // dz_m))
+    pos_idx = np.where(buoy_dt[start_idx:] > 0.0)[0] + start_idx
+    if len(pos_idx) == 0:
+        return None, None, 0.0
+
+    splits = np.where(np.diff(pos_idx) > 1)[0] + 1
+    segments = np.split(pos_idx, splits)
+
+    best_seg = None
+    best_cape = -1.0
+    for seg in segments:
+        seg_cape = float(np.sum(G_0 * (buoy_dt[seg] / tv_env[seg]) * dz_m))
+        if seg_cape > best_cape:
+            best_cape = seg_cape
+            best_seg = seg
+
+    if best_cape < min_cape_j_kg:
+        return None, None, 0.0
+
+    first_pos = int(best_seg[0])
+    last_pos = int(best_seg[-1])
+
+    if first_pos > 0 and buoy_dt[first_pos - 1] <= 0.0:
+        frac0 = -buoy_dt[first_pos - 1] / max(1e-9, buoy_dt[first_pos] - buoy_dt[first_pos - 1])
+        z_lfc = float(z_grid[first_pos - 1] + max(0.0, min(1.0, frac0)) * dz_m)
+    else:
+        z_lfc = float(z_lcl)
+
+    if last_pos + 1 < n:
+        frac1 = buoy_dt[last_pos] / max(1e-9, buoy_dt[last_pos] - buoy_dt[last_pos + 1])
+        z_el = float(z_grid[last_pos] + max(0.0, min(1.0, frac1)) * dz_m)
+    else:
+        z_el = float(z_grid[last_pos])
+
+    return z_lfc, z_el, best_cape
+
+
 def integrate_two_layer_parcel(
     p0_pa: float,
     temp0_k: float,
@@ -300,31 +354,11 @@ def integrate_two_layer_parcel(
             td_parcel[i] = tp_cur
             tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_cur)
 
-    # 3. 严格依据虚温差 B_T = T_vp - T_ve 诊断云底上方正浮力区 [LFC, EL]
+    # 3. 严格依据虚温差 B_T = T_vp - T_ve 分段诊断云底上方主正浮力区 [LFC, EL]
     buoy_dt = tv_parcel - tv_env
-    z_lfc = None
-    z_el = None
-    cape = 0.0
-
-    if z_lcl is not None:
-        # 从 LCL 上方 150 m 开始检测持续正浮力对流云发展区及其平衡高度顶界 EL
-        start_idx = max(1, int((z_lcl + 150.0) // dz_m))
-        pos_indices = [i for i in range(start_idx, n) if buoy_dt[i] > 0.0]
-        if pos_indices:
-            first_pos = pos_indices[0]
-            if first_pos > 0 and buoy_dt[first_pos - 1] <= 0.0:
-                frac0 = -buoy_dt[first_pos - 1] / max(1e-9, buoy_dt[first_pos] - buoy_dt[first_pos - 1])
-                z_lfc = float(z_grid[first_pos - 1] + frac0 * dz_m)
-            else:
-                z_lfc = float(z_lcl)
-            last_pos = pos_indices[-1]
-            for i in pos_indices:
-                cape += G_0 * (buoy_dt[i] / tv_env[i]) * dz_m
-            if last_pos + 1 < n:
-                frac1 = buoy_dt[last_pos] / max(1e-9, buoy_dt[last_pos] - buoy_dt[last_pos + 1])
-                z_el = float(z_grid[last_pos] + frac1 * dz_m)
-            else:
-                z_el = float(z_grid[last_pos])
+    z_lfc, z_el, cape = diagnose_convective_buoyancy(
+        z_grid, buoy_dt, tv_env, z_lcl, dz_m, min_offset_m=150.0, min_cape_j_kg=1.0
+    )
 
     return {
         "z_m": z_grid,
@@ -426,20 +460,9 @@ def diagnose_sounding_parcel(levels: list):
             tvp[k] = virtual_temperature(tk_cur, p_cur, es_cur)
 
     buoy = tvp - tv_e
-    start_k = max(1, int(z_lcl_romps // dz))
-    in_pos = False
-    z_el_obs = None
-    cape_obs = 0.0
-    for k in range(start_k, len(z_g)):
-        if not in_pos and buoy[k] > 0.1:
-            in_pos = True
-        if in_pos:
-            if buoy[k] > 0.0:
-                cape_obs += G_0 * (buoy[k] / tv_e[k]) * dz
-            else:
-                frac = buoy[k - 1] / max(1e-9, buoy[k - 1] - buoy[k])
-                z_el_obs = float(z_g[k - 1] + frac * dz)
-                break
+    _, z_el_obs, cape_obs = diagnose_convective_buoyancy(
+        z_g, buoy, tv_e, z_lcl_romps, dz, min_offset_m=150.0, min_cape_j_kg=1.0
+    )
 
     return {
         "z_lcl_romps_m": round(z_lcl_romps, 1),
@@ -496,11 +519,17 @@ def run_batch_on_soundings():
     out_csv = os.path.join(PROC_DIR, "soundings_2026_modeled.csv")
     fieldnames = list(rows[0].keys())
     with open(out_csv, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
-    print(f"\n=== 2026 年全年真实探空模型计算汇总 ({len(rows)} 条探空记录) ===")
+    espy_all_err = np.array([float(r["z_lcl_espy_m"]) - float(r["z_lcl_romps_m"]) for r in rows])
+    bolt_all_err = np.array([float(r["z_lcl_bolton_m"]) - float(r["z_lcl_romps_m"]) for r in rows])
+    print(f"\n=== 2026 年实测探空模型计算汇总 ({len(rows)} 条探空记录) ===")
+    print(
+        f"  全样本经验公式误差 vs Romps(2017): Espy 范围=[{espy_all_err.min():.1f}, +{espy_all_err.max():.1f}] m (MAE={np.mean(np.abs(espy_all_err)):.1f} m) | "
+        f"Bolton(1980) 范围=[{bolt_all_err.min():.1f}, +{bolt_all_err.max():.1f}] m (MAE={np.mean(np.abs(bolt_all_err)):.1f} m)"
+    )
     for stn, label in [("CHM00056187", "成都温江"), ("CHM00054511", "北京南郊")]:
         sub = [r for r in rows if r["station_id"] == stn]
         lcls = np.array([float(r["z_lcl_romps_m"]) for r in sub])

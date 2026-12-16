@@ -29,9 +29,13 @@ spec = importlib.util.spec_from_file_location(
 tm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tm)
 
-# 全局学术出版级绘图样式设置（嵌入 TrueType 矢量字体，确保 LaTeX PDF 中文清晰无乱码）
+# 全局学术出版级绘图样式设置（跨 Windows/Linux/macOS 中文字体回退链 + 内置 DejaVu/STIX 数学字体渲染度符号）
 plt.rcParams.update({
-    "font.sans-serif": ["Microsoft YaHei", "SimHei", "SimSun", "DejaVu Sans"],
+    "font.sans-serif": [
+        "Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "Source Han Sans SC",
+        "PingFang SC", "WenQuanYi Micro Hei", "SimSun", "DejaVu Sans"
+    ],
+    "mathtext.fontset": "stix",
     "axes.unicode_minus": False,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
@@ -572,18 +576,18 @@ def main():
     make_fig3_station_validation(modeled_rows, all_profiles, case_cd, case_bj)
     make_fig4_cloud_top_el()
 
-    # 保存表 1 代表性真实个例及图 3 双站廓线 CSV（存入仓库，方便独立核查）
+    # 保存表 1 代表性真实个例及图 3 双站廓线 CSV（统一使用 LF 换行符，保证跨平台复现零伪 diff）
     table_csv = os.path.join(PROC_DIR, "table1_representative_cases.csv")
     if table_cases:
         with open(table_csv, "w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=list(table_cases[0].keys()))
+            writer = csv.DictWriter(f, fieldnames=list(table_cases[0].keys()), lineterminator="\n")
             writer.writeheader()
             writer.writerows(table_cases)
 
     # 保存图 3(a)(b) 所用两条完整廓线 CSV 到 data/processed/
     fig3_prof_csv = os.path.join(PROC_DIR, "fig3_selected_profiles.csv")
     with open(fig3_prof_csv, "w", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["station_id", "datetime_utc", "p_hpa", "z_msl_m", "z_agl_m", "t_c", "td_c", "rh_pct"])
         for stn, c_row in [("CHM00056187", case_cd), ("CHM00054511", case_bj)]:
             for lv in all_profiles[stn][c_row["datetime_utc"]]:

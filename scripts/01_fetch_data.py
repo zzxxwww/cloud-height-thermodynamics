@@ -17,6 +17,7 @@ import io
 import json
 import math
 import os
+import shutil
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
@@ -100,10 +101,11 @@ def download_file(url: str, dest_path: str) -> dict:
         with open(dest_path, "wb") as f:
             f.write(content)
     except Exception as e:
-        print(f"  urllib SSL fallback to Windows system curl.exe ({e})...")
+        curl_bin = shutil.which("curl") or shutil.which("curl.exe") or "curl"
+        print(f"  urllib SSL fallback to system {curl_bin} ({e})...")
         import subprocess
         subprocess.run(
-            ["curl.exe", "-fsSL", "--retry", "3", "--max-time", "120", "-o", dest_path, url],
+            [curl_bin, "-fsSL", "--retry", "3", "--max-time", "120", "-o", dest_path, url],
             check=True,
         )
     digest = sha256_of_file(dest_path)
@@ -447,7 +449,7 @@ def main():
         "metar_lowest_m", "metar_lowest_cov", "metar_ceiling_m", "metar_ceiling_cov", "metar_layers"
     ]
     with open(summary_csv, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(all_summaries)
 
