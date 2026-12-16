@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """
 03_make_figures.py
-生成论文全部 4 幅高清矢量图（PDF + PNG 预览）及表 1 代表性真实探空个例与全年统计指标：
-- 图 1 (fig1_mechanism.pdf): 湿空气绝热抬升 T-z 热力学过程机理图（干绝热、露点线、LCL、湿绝热潜热增温与 EL）
+生成论文全部 4 幅高清矢量图（PDF + PNG 预览）、表 1 精选观测对比个例及自动化复现核验报告：
+- 图 1 (fig1_mechanism.pdf): 湿空气绝热抬升 T-z 热力学过程机理图（干绝热、露点线、LCL、湿绝热潜热增温与准静态浮力平衡高度 EL）
 - 图 2 (fig2_lcl_sensitivity.pdf): T0-RH0 对云底高度 LCL 的影响等值线及 Espy 线性经验公式误差场（叠加成京实测均值）
-- 图 3 (fig3_station_validation.pdf): 成都温江与北京南郊真实探空廓线、实测云层/METAR 云底与全年分季节 LCL 箱线对比
-- 图 4 (fig4_cloud_top_el.pdf): 环境温度递减率 Gamma_e 与地表湿度对理论对流云顶高度 EL 的敏感性及对流层顶盖帽效应
+- 图 3 (fig3_station_validation.pdf): 成都温江与北京南郊精选观测对比廓线、WR95 云层/METAR 云底与全样本分季节 LCL 箱线（含离群值）
+- 图 4 (fig4_cloud_top_el.pdf): 环境温度递减率 Gamma_e 与地表湿度对准静态浮力平衡云顶高度 EL 的敏感性及对流层顶盖帽效应
 """
 
 import csv
@@ -239,11 +239,12 @@ def make_fig2_lcl_sensitivity(modeled_rows: list):
 
 def select_representative_cases(modeled_rows: list, all_profiles: dict):
     """
-    完全基于纯观测指标客观筛选代表性样本（全程不读取任何模型 LCL 计算值，杜绝挑样本偏差）：
-    1. 探空相对湿度云底 (WR95) 与邻近机场云高仪实测云底 (METAR SCT/BKN/OVC) 同时存在，
-       仅按两套独立观测仪器的云底一致性 |WR95 - METAR| 排序，确保探空与机场采样同一云层；
-    2. 分别提取成都盆地典型低云、成都夏季对流云、北京夏季季风中低云、北京干冷季低湿高云底（RH0 <= 60%）、
-       北京低空逆温封顶低云及冬季强逆温晴空对照共 6 个真实观测时次。
+    按探空 WR95 与机场 METAR 观测条件提取精选观测对比案例（非随机抽样，用于不同层结与湿度类型下的机理对比；
+    筛选过程不读取任何模型 LCL 计算值，全样本统计规律由图 3c 的 1337 次探空分布与配对误差指标独立给出）：
+    1. 对有云对比案例，要求探空相对湿度云底 (WR95) 与邻近机场云高仪实测云底 (METAR SCT/BKN/OVC) 同时存在，
+       按两套独立观测仪器的云底一致性 |WR95 - METAR| 排序以降低异地采样异云层的干扰；
+    2. 分别提取成都盆地层积低云、成都夏季对流云、北京夏季季风中低云、北京干冷季低湿高云底（RH0 <= 60%）、
+       北京低空逆温封顶低云及冬季强逆温晴空对照共 6 个精选观测时次。
     """
     def filter_by_observations(stn, month_set, min_metar, max_metar, max_rh0=100.0, allow_inv=False):
         cands = []
@@ -309,7 +310,7 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
 
 
 def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: str):
-    """在子图上绘制 0~4.2 km 真实探空 T_e, T_de, 气块绝热 T_p, RH>=87% 云层阴影, 模型 LCL 与机场 METAR 云底（图例置于图外，零遮挡）"""
+    """在子图上绘制 0~4.2 km 真实探空 T_e, T_de, 气块绝热 T_p, WR95 三判据云层阴影, 模型 LCL 与机场 METAR 云底（图例置于图外，零遮挡）"""
     z_agl_km = np.array([lv["z_agl"] / 1000.0 for lv in levels])
     t_e = np.array([lv["t_c"] for lv in levels])
     td_e = np.array([lv["td_c"] for lv in levels])
@@ -674,6 +675,48 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
                 "sha256_match": ok,
             })
 
+    # 汇总双站 METAR 配对时间差核验（区分名义标准整点时次差值与气球实际施放时刻 RELTIME 采样差值）及 WR95 边界标记审计
+    metar_time_audit = {}
+    wr95_boundary_audit = {}
+    for stn_id, airport_code in [("CHM00056187", "ZUUU"), ("CHM00054511", "ZBAA")]:
+        sub = [r for r in modeled_rows if r["station_id"] == stn_id]
+        nom_dts = [float(r["metar_dt_min"]) for r in sub if r.get("metar_dt_min") not in (None, "", "None")]
+        rel_dts = [float(r["metar_reltime_dt_min"]) for r in sub if r.get("metar_reltime_dt_min") not in (None, "", "None")]
+        metar_time_audit[f"{stn_id}_{airport_code}"] = {
+            "total_soundings": len(sub),
+            "paired_synoptic_metar_count": len(nom_dts),
+            "nominal_synoptic_dt_min": {
+                "exact_0min_count": sum(1 for v in nom_dts if abs(v) < 1e-6),
+                "min": round(float(np.min(nom_dts)), 1) if nom_dts else None,
+                "median": round(float(np.median(nom_dts)), 1) if nom_dts else None,
+                "max": round(float(np.max(nom_dts)), 1) if nom_dts else None,
+            },
+            "actual_balloon_release_dt_min_metar_minus_reltime": {
+                "valid_reltime_count": len(rel_dts),
+                "min": round(float(np.min(rel_dts)), 1) if rel_dts else None,
+                "p05": round(float(np.percentile(rel_dts, 5)), 1) if rel_dts else None,
+                "median": round(float(np.median(rel_dts)), 1) if rel_dts else None,
+                "p95": round(float(np.percentile(rel_dts, 95)), 1) if rel_dts else None,
+                "max": round(float(np.max(rel_dts)), 1) if rel_dts else None,
+                "note": "WMO standard operational radiosondes launch ~45 min prior to nominal 00Z/12Z synoptic hours (23:15/11:15 UTC)",
+            },
+        }
+
+        tot_layers = sum(int(r.get("wr95_n_layers", 0)) for r in sub)
+        tot_sfc_sat = sum(int(r.get("wr95_n_sfc_sat", 0)) for r in sub)
+        tot_top_trunc = sum(int(r.get("wr95_n_top_trunc", 0)) for r in sub)
+        low_flag_counts = {}
+        for r in sub:
+            fg = r.get("wr95_boundary_flag", "none") or "none"
+            low_flag_counts[fg] = low_flag_counts.get(fg, 0) + 1
+        wr95_boundary_audit[stn_id] = {
+            "total_detected_cloud_layers_all_altitudes": tot_layers,
+            "normal_detached_layers_all_altitudes": tot_layers - tot_sfc_sat - tot_top_trunc,
+            "surface_saturated_layers_all_altitudes": tot_sfc_sat,
+            "profile_top_truncated_layers_all_altitudes": tot_top_trunc,
+            "lowest_6km_cloud_boundary_flags": low_flag_counts,
+        }
+
     report = {
         "environment": {
             "python": sys.version.split()[0],
@@ -685,13 +728,17 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
         "raw_data_sha256_all_verified": all_ok,
         "raw_files": raw_checks,
         "total_soundings": len(modeled_rows),
-        "table1_cases": [
+        "metar_time_offset_audit": metar_time_audit,
+        "wr95_boundary_audit": wr95_boundary_audit,
+        "table1_curated_cases": [
             {
                 "label": c["table_label"],
                 "datetime_utc": c["datetime_utc"],
+                "reltime_utc": c.get("reltime_utc", ""),
                 "z_lcl_exact_m": float(c["z_lcl_romps_m"]),
                 "wr95_base_m": float(c["wr95_base_m"]) if c["wr95_base_m"] not in (None, "", "None") else None,
                 "wr95_top_m": float(c["wr95_top_m"]) if c["wr95_top_m"] not in (None, "", "None") else None,
+                "wr95_boundary_flag": c.get("wr95_boundary_flag", "none"),
                 "metar_lowest_m": float(c["metar_lowest_m"]) if c["metar_lowest_m"] not in (None, "", "None") else None,
             }
             for c in table_cases

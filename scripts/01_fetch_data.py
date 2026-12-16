@@ -22,7 +22,7 @@ import os
 import shutil
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR = os.path.join(BASE_DIR, "data", "raw")
@@ -100,13 +100,16 @@ def effective_wr95_rh_pct(t_c: float, rh_water_pct: float) -> float:
 
 def detect_wr95_cloud_layers(levels: list) -> list:
     """
-    严格按 Wang & Rossow (1995) 与 Zhang et al. (2010) 完整三判据识别探空云层：
+    严格按 Wang & Rossow (1995) 与 Zhang et al. (2010) 完整三判据识别探空云层，并单独标记边界特殊情形：
     1. 有效相对湿度 RH_eff (T >= 0 °C 对液水，T < 0 °C 对冰面) 在连续湿层内处处满足 RH_eff >= 84%；
     2. 云层底界相对下伏较干层、顶界相对上覆较干层的 RH_eff 跃变均超过 3%
        （若湿层自地面起算且地面未饱和 RH_0 < 95%，须满足相对近地子云层极小值跃升 > 3%）；
     3. 云层内部峰值满足 max(RH_eff) >= 87%；
-    4. 排除单层零厚度噪点及贴地浅薄辐射雾/轻雾层（参照 Zhang et al. 2010：云底 < 120 m 且厚度 < 400 m）。
-    返回按高度递增的云层列表: [(z_base_m, z_top_m, max_rh_eff_pct), ...]
+    4. 排除单层零厚度噪点及贴地浅薄辐射雾/轻雾层（参照 Zhang et al. 2010：云底 < 120 m 且厚度 < 400 m）；
+    5. 显式标记两类边界特殊情况：
+       - sfc_saturated: 地面达到近饱和 (ib == 0, RH_0 >= 95%) 的深厚接地云雾层（无下伏干层供计算底界跃变）；
+       - top_truncated: 湿层延伸至探空廓线最顶层 (j == n - 1，气球终止时尚未穿出云顶)。
+    返回按高度递增的云层列表: [(z_base_m, z_top_m, max_rh_eff_pct, boundary_flag), ...]
     """
     n = len(levels)
     zs = [lv["z_agl"] for lv in levels]
@@ -120,12 +123,14 @@ def detect_wr95_cloud_layers(levels: list) -> list:
             while j + 1 < n and rhe[j + 1] >= 84.0:
                 j += 1
             ib = None
+            is_sfc_sat = False
             if i > 0:
                 rh_under = rhe[i - 1]
                 ib = next((k for k in range(i, j + 1) if rhe[k] - rh_under > 3.0), None)
             else:
                 if rhe[0] >= 95.0:
                     ib = 0
+                    is_sfc_sat = True
                 else:
                     min_sub = rhe[0]
                     for k in range(1, j + 1):
@@ -135,7 +140,8 @@ def detect_wr95_cloud_layers(levels: list) -> list:
                             ib = k
                             break
             if ib is not None:
-                if j == n - 1:
+                is_top_trunc = (j == n - 1)
+                if is_top_trunc:
                     it = j
                 else:
                     rh_over = rhe[j + 1]
@@ -145,7 +151,15 @@ def detect_wr95_cloud_layers(levels: list) -> list:
                     if peak_rh >= 87.0:
                         zb, zt = zs[ib], zs[it]
                         if not (zb < 120.0 and (zt - zb) < 400.0) and zt >= 80.0:
-                            cloud_layers.append((round(zb, 1), round(zt, 1), round(peak_rh, 1)))
+                            if is_sfc_sat and is_top_trunc:
+                                bflag = "sfc_saturated+top_truncated"
+                            elif is_sfc_sat:
+                                bflag = "sfc_saturated"
+                            elif is_top_trunc:
+                                bflag = "top_truncated"
+                            else:
+                                bflag = "normal"
+                            cloud_layers.append((round(zb, 1), round(zt, 1), round(peak_rh, 1), bflag))
             i = j + 1
         else:
             i += 1
@@ -315,6 +329,7 @@ def parse_igra_zip(zip_path: str, station_id: str, elev_m: float, metar_lookup: 
                 month = parse_igra_int(header[18:20])
                 day = parse_igra_int(header[21:23])
                 hour = parse_igra_int(header[24:26])
+                reltime_raw = header[27:31].strip()
                 numlev = parse_igra_int(header[32:36])
 
                 raw_levels = []
@@ -417,13 +432,16 @@ def parse_igra_zip(zip_path: str, station_id: str, elev_m: float, metar_lookup: 
                 for lv in levels:
                     lv["z_agl"] = max(0.0, lv["z_msl"] - elev_m)
 
-                # 按完整 Wang & Rossow (1995) 三判据（含 T < 0 °C 冰面相对湿度折算与 > 3% 边界跃变）识别探空云层
+                # 按完整 Wang & Rossow (1995) 三判据（含 T < 0 °C 冰面相对湿度折算、> 3% 边界跃变与特殊边界标记）识别探空云层
                 wr95_all_layers = detect_wr95_cloud_layers(levels)
                 wr95_low_mid = [ly for ly in wr95_all_layers if ly[0] <= 6000.0]
                 wr95_base_m = wr95_low_mid[0][0] if wr95_low_mid else None
                 wr95_top_m = wr95_low_mid[0][1] if wr95_low_mid else None
+                wr95_boundary_flag = wr95_low_mid[0][3] if wr95_low_mid else "none"
                 wr95_n_layers = len(wr95_all_layers)
-                wr95_layers_str = ";".join(f"{b:.0f}-{t:.0f}m" for b, t, _ in wr95_all_layers)
+                wr95_n_sfc_sat = sum(1 for ly in wr95_all_layers if "sfc_saturated" in ly[3])
+                wr95_n_top_trunc = sum(1 for ly in wr95_all_layers if "top_truncated" in ly[3])
+                wr95_layers_str = ";".join(f"{b:.0f}-{t:.0f}m" for b, t, _, _ in wr95_all_layers)
                 max_rh_low5km = max((lv["rh_eff_pct"] for lv in levels if 50.0 <= lv["z_agl"] <= 5000.0), default=0.0)
 
                 # 低层逆温检测 (0 ~ 1500 m AGL 内是否存在 dT/dz > 0 的逆温层)
@@ -445,9 +463,27 @@ def parse_igra_zip(zip_path: str, station_id: str, elev_m: float, metar_lookup: 
                 metar_info = metar_lookup.get((year, month, day, hour), {})
                 date_key = f"{year:04d}-{month:02d}-{day:02d}T{hour:02d}Z"
 
+                # 解析探空气球实际施放时间 RELTIME (HHMM UTC)，计算与整点 METAR 报文的实际采样时间差 (METAR - RELTIME, min)
+                reltime_str = ""
+                metar_reltime_dt_min = None
+                if len(reltime_raw) == 4 and reltime_raw.isdigit() and reltime_raw != "9999":
+                    r_hr, r_mn = int(reltime_raw[:2]), int(reltime_raw[2:])
+                    if 0 <= r_hr <= 23 and 0 <= r_mn <= 59:
+                        reltime_str = f"{r_hr:02d}:{r_mn:02d}"
+                        nom_dt = datetime(year, month, day, hour, 0)
+                        rel_dt = datetime(year, month, day, r_hr, r_mn)
+                        if (rel_dt - nom_dt).total_seconds() > 12 * 3600:
+                            rel_dt -= timedelta(days=1)
+                        elif (nom_dt - rel_dt).total_seconds() > 12 * 3600:
+                            rel_dt += timedelta(days=1)
+                        if "valid_utc" in metar_info:
+                            m_dt = datetime.strptime(metar_info["valid_utc"][:16], "%Y-%m-%d %H:%M")
+                            metar_reltime_dt_min = round((m_dt - rel_dt).total_seconds() / 60.0, 1)
+
                 rec = {
                     "station_id": station_id,
                     "datetime_utc": date_key,
+                    "reltime_utc": reltime_str,
                     "year": year,
                     "month": month,
                     "day": day,
@@ -463,9 +499,13 @@ def parse_igra_zip(zip_path: str, station_id: str, elev_m: float, metar_lookup: 
                     "max_rh_low5km": round(max_rh_low5km, 1),
                     "wr95_base_m": wr95_base_m,
                     "wr95_top_m": wr95_top_m,
+                    "wr95_boundary_flag": wr95_boundary_flag,
                     "wr95_n_layers": wr95_n_layers,
+                    "wr95_n_sfc_sat": wr95_n_sfc_sat,
+                    "wr95_n_top_trunc": wr95_n_top_trunc,
                     "wr95_layers": wr95_layers_str,
                     "metar_dt_min": round(metar_info["diff_min"], 1) if "diff_min" in metar_info else None,
+                    "metar_reltime_dt_min": metar_reltime_dt_min,
                     "metar_lowest_m": metar_info.get("lowest_cloud_m"),
                     "metar_lowest_cov": metar_info.get("lowest_cloud_cov"),
                     "metar_ceiling_m": metar_info.get("ceiling_m"),
@@ -535,11 +575,13 @@ def main():
     # 保存全部探空摘要表
     summary_csv = os.path.join(PROC_DIR, "soundings_2026_summary.csv")
     fieldnames = [
-        "station_id", "datetime_utc", "year", "month", "day", "hour",
+        "station_id", "datetime_utc", "reltime_utc", "year", "month", "day", "hour",
         "p0_hpa", "t0_c", "td0_c", "dpd0_c", "rh0_pct",
         "gamma_e_k_km", "has_low_inv", "inv_strength_c", "max_rh_low5km",
-        "wr95_base_m", "wr95_top_m", "wr95_n_layers", "wr95_layers",
-        "metar_dt_min", "metar_lowest_m", "metar_lowest_cov", "metar_ceiling_m", "metar_ceiling_cov", "metar_layers"
+        "wr95_base_m", "wr95_top_m", "wr95_boundary_flag", "wr95_n_layers",
+        "wr95_n_sfc_sat", "wr95_n_top_trunc", "wr95_layers",
+        "metar_dt_min", "metar_reltime_dt_min",
+        "metar_lowest_m", "metar_lowest_cov", "metar_ceiling_m", "metar_ceiling_cov", "metar_layers"
     ]
     with open(summary_csv, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames, lineterminator="\n")

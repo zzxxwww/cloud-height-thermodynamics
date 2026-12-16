@@ -35,53 +35,130 @@
     }
   ],
   "total_soundings": 1337,
-  "table1_cases": [
+  "metar_time_offset_audit": {
+    "CHM00056187_ZUUU": {
+      "total_soundings": 671,
+      "paired_synoptic_metar_count": 671,
+      "nominal_synoptic_dt_min": {
+        "exact_0min_count": 671,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 0.0
+      },
+      "actual_balloon_release_dt_min_metar_minus_reltime": {
+        "valid_reltime_count": 671,
+        "min": 5.0,
+        "p05": 45.0,
+        "median": 45.0,
+        "p95": 45.0,
+        "max": 45.0,
+        "note": "WMO standard operational radiosondes launch ~45 min prior to nominal 00Z/12Z synoptic hours (23:15/11:15 UTC)"
+      }
+    },
+    "CHM00054511_ZBAA": {
+      "total_soundings": 666,
+      "paired_synoptic_metar_count": 666,
+      "nominal_synoptic_dt_min": {
+        "exact_0min_count": 666,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 0.0
+      },
+      "actual_balloon_release_dt_min_metar_minus_reltime": {
+        "valid_reltime_count": 666,
+        "min": -23.0,
+        "p05": 44.0,
+        "median": 45.0,
+        "p95": 45.0,
+        "max": 49.0,
+        "note": "WMO standard operational radiosondes launch ~45 min prior to nominal 00Z/12Z synoptic hours (23:15/11:15 UTC)"
+      }
+    }
+  },
+  "wr95_boundary_audit": {
+    "CHM00056187": {
+      "total_detected_cloud_layers_all_altitudes": 1381,
+      "normal_detached_layers_all_altitudes": 1353,
+      "surface_saturated_layers_all_altitudes": 25,
+      "profile_top_truncated_layers_all_altitudes": 3,
+      "lowest_6km_cloud_boundary_flags": {
+        "normal": 578,
+        "none": 67,
+        "sfc_saturated": 25,
+        "top_truncated": 1
+      }
+    },
+    "CHM00054511": {
+      "total_detected_cloud_layers_all_altitudes": 858,
+      "normal_detached_layers_all_altitudes": 844,
+      "surface_saturated_layers_all_altitudes": 14,
+      "profile_top_truncated_layers_all_altitudes": 0,
+      "lowest_6km_cloud_boundary_flags": {
+        "none": 336,
+        "normal": 316,
+        "sfc_saturated": 14
+      }
+    }
+  },
+  "table1_curated_cases": [
     {
       "label": "成都温江-盆地层积低云",
       "datetime_utc": "2026-03-16T12Z",
+      "reltime_utc": "11:15",
       "z_lcl_exact_m": 491.6,
       "wr95_base_m": 842.0,
       "wr95_top_m": 3710.0,
+      "wr95_boundary_flag": "normal",
       "metar_lowest_m": 792.5
     },
     {
       "label": "成都温江-夏季对流云",
       "datetime_utc": "2026-06-24T12Z",
+      "reltime_utc": "11:15",
       "z_lcl_exact_m": 884.7,
       "wr95_base_m": 766.0,
       "wr95_top_m": 4419.0,
+      "wr95_boundary_flag": "normal",
       "metar_lowest_m": 792.5
     },
     {
       "label": "北京南郊-夏季季风低云",
       "datetime_utc": "2026-06-15T12Z",
+      "reltime_utc": "11:15",
       "z_lcl_exact_m": 566.8,
       "wr95_base_m": 560.0,
       "wr95_top_m": 904.0,
+      "wr95_boundary_flag": "normal",
       "metar_lowest_m": 792.5
     },
     {
       "label": "北京南郊-干冷季高云底",
       "datetime_utc": "2026-02-28T00Z",
+      "reltime_utc": "23:16",
       "z_lcl_exact_m": 1048.0,
       "wr95_base_m": 947.0,
       "wr95_top_m": 2662.0,
+      "wr95_boundary_flag": "normal",
       "metar_lowest_m": 1005.8
     },
     {
       "label": "北京南郊-逆温盖帽低云",
       "datetime_utc": "2026-02-25T12Z",
+      "reltime_utc": "11:15",
       "z_lcl_exact_m": 635.9,
       "wr95_base_m": 682.0,
       "wr95_top_m": 1577.0,
+      "wr95_boundary_flag": "normal",
       "metar_lowest_m": 1219.2
     },
     {
       "label": "北京南郊-强逆温晴空",
       "datetime_utc": "2026-01-01T00Z",
+      "reltime_utc": "23:15",
       "z_lcl_exact_m": 770.7,
       "wr95_base_m": null,
       "wr95_top_m": null,
+      "wr95_boundary_flag": "none",
       "metar_lowest_m": null
     }
   ]
