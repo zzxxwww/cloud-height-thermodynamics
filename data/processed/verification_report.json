@@ -35,6 +35,10 @@
     }
   ],
   "total_soundings": 1337,
+  "subzero_lcl_soundings": {
+    "count": 299,
+    "percentage": 22.4
+  },
   "metar_time_offset_audit": {
     "CHM00056187_ZUUU": {
       "total_soundings": 671,
@@ -106,6 +110,8 @@
       "datetime_utc": "2026-03-16T12Z",
       "reltime_utc": "11:15",
       "z_lcl_exact_m": 491.6,
+      "t_lcl_exact_c": 7.43,
+      "z_lcl_ice_m": 603.7,
       "wr95_base_m": 842.0,
       "wr95_top_m": 3710.0,
       "wr95_boundary_flag": "normal",
@@ -116,6 +122,8 @@
       "datetime_utc": "2026-06-24T12Z",
       "reltime_utc": "11:15",
       "z_lcl_exact_m": 884.7,
+      "t_lcl_exact_c": 17.88,
+      "z_lcl_ice_m": 1176.0,
       "wr95_base_m": 766.0,
       "wr95_top_m": 4419.0,
       "wr95_boundary_flag": "normal",
@@ -126,6 +134,8 @@
       "datetime_utc": "2026-06-15T12Z",
       "reltime_utc": "11:15",
       "z_lcl_exact_m": 566.8,
+      "t_lcl_exact_c": 20.65,
+      "z_lcl_ice_m": 909.5,
       "wr95_base_m": 560.0,
       "wr95_top_m": 904.0,
       "wr95_boundary_flag": "normal",
@@ -136,6 +146,8 @@
       "datetime_utc": "2026-02-28T00Z",
       "reltime_utc": "23:16",
       "z_lcl_exact_m": 1048.0,
+      "t_lcl_exact_c": -9.11,
+      "z_lcl_ice_m": 925.9,
       "wr95_base_m": 947.0,
       "wr95_top_m": 2662.0,
       "wr95_boundary_flag": "normal",
@@ -143,19 +155,23 @@
     },
     {
       "label": "北京南郊-逆温盖帽低云",
-      "datetime_utc": "2026-02-25T12Z",
+      "datetime_utc": "2026-12-12T12Z",
       "reltime_utc": "11:15",
-      "z_lcl_exact_m": 635.9,
-      "wr95_base_m": 682.0,
-      "wr95_top_m": 1577.0,
+      "z_lcl_exact_m": 593.5,
+      "t_lcl_exact_c": -7.38,
+      "z_lcl_ice_m": 493.3,
+      "wr95_base_m": 721.0,
+      "wr95_top_m": 1198.0,
       "wr95_boundary_flag": "normal",
-      "metar_lowest_m": 1219.2
+      "metar_lowest_m": 1005.8
     },
     {
       "label": "北京南郊-强逆温晴空",
       "datetime_utc": "2026-01-01T00Z",
       "reltime_utc": "23:15",
       "z_lcl_exact_m": 770.7,
+      "t_lcl_exact_c": -16.91,
+      "z_lcl_ice_m": 557.2,
       "wr95_base_m": null,
       "wr95_top_m": null,
       "wr95_boundary_flag": "none",

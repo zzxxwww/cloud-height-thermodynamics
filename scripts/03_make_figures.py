@@ -237,16 +237,33 @@ def make_fig2_lcl_sensitivity(modeled_rows: list):
     save_both(fig, "fig2_lcl_sensitivity")
 
 
+def compute_capping_inversion_info(levels: list, z_top_m: float):
+    """
+    直接从实测探空廓线计算云顶 z_top_m 附近 [z_top-100 m, z_top+500 m] 的封顶逆温层参数：
+    返回 (累计温跃 cap_dt_c, 逆温底高度 z_inv_bot_m, 逆温顶高度 z_inv_top_m)。
+    """
+    near_top = [lv for lv in levels if z_top_m - 100.0 <= lv["z_agl"] <= z_top_m + 60.0]
+    if not near_top:
+        return 0.0, None, None
+    lv_min = min(near_top, key=lambda x: x["t_c"])
+    above_min = [lv for lv in levels if lv_min["z_agl"] < lv["z_agl"] <= z_top_m + 500.0]
+    if not above_min:
+        return 0.0, None, None
+    lv_max = max(above_min, key=lambda x: x["t_c"])
+    cap_dt = max(0.0, lv_max["t_c"] - lv_min["t_c"])
+    return cap_dt, lv_min["z_agl"], lv_max["z_agl"]
+
+
 def select_representative_cases(modeled_rows: list, all_profiles: dict):
     """
     按探空 WR95 与机场 METAR 观测条件提取精选观测对比案例（非随机抽样，用于不同层结与湿度类型下的机理对比；
     筛选过程不读取任何模型 LCL 计算值，全样本统计规律由图 3c 的 1337 次探空分布与配对误差指标独立给出）：
-    1. 对有云对比案例，要求探空相对湿度云底 (WR95) 与邻近机场云高仪实测云底 (METAR SCT/BKN/OVC) 同时存在，
+    1. 对有云对比案例，要求探空相对湿度云底 (WR95) 与邻近机场 METAR 实测云底 (SCT/BKN/OVC) 同时存在，
        按两套独立观测仪器的云底一致性 |WR95 - METAR| 排序以降低异地采样异云层的干扰；
     2. 分别提取成都盆地层积低云、成都夏季对流云、北京夏季季风中低云、北京干冷季低湿高云底（RH0 <= 60%）、
-       北京低空逆温封顶低云及冬季强逆温晴空对照共 6 个精选观测时次。
+       北京云顶逆温封顶低云（显式要求云顶存在 >= 2.0 °C 封顶逆温层且云底下方无贴地逆温阻断）及冬季强逆温晴空对照共 6 个精选时次。
     """
-    def filter_by_observations(stn, month_set, min_metar, max_metar, max_rh0=100.0, allow_inv=False):
+    def filter_by_observations(stn, month_set, min_metar, max_metar, max_rh0=100.0, allow_inv=False, min_cap_inv_c=0.0):
         cands = []
         for r in modeled_rows:
             if r["station_id"] != stn or int(r["month"]) not in month_set:
@@ -259,12 +276,27 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
                 continue
             m_val = float(r["metar_lowest_m"])
             w_val = float(r["wr95_base_m"])
+            w_top = float(r["wr95_top_m"])
             if not (min_metar <= m_val <= max_metar):
                 continue
-            if (not allow_inv) and int(r["has_low_inv"]) == 1:
+            prof = all_profiles[stn][r["datetime_utc"]]
+            if len(prof) < 25:
                 continue
-            n_lev = len(all_profiles[stn][r["datetime_utc"]])
-            if n_lev < 25:
+            if min_cap_inv_c > 0.0:
+                # 显式检验云顶封顶逆温强度 >= min_cap_inv_c，且云底下方无 > 0.5 °C 贴地逆温阻断且云层顶 <= 2500 m
+                if w_top > 2500.0:
+                    continue
+                sub_inv = any(
+                    (prof[k]["t_c"] - prof[k - 1]["t_c"]) > 0.5
+                    for k in range(1, len(prof))
+                    if prof[k]["z_agl"] <= w_val
+                )
+                if sub_inv:
+                    continue
+                cap_dt, _, _ = compute_capping_inversion_info(prof, w_top)
+                if cap_dt < min_cap_inv_c:
+                    continue
+            elif (not allow_inv) and int(r["has_low_inv"]) == 1:
                 continue
             # 排序准则仅使用两套独立观测手段的云底差值 |WR95 - METAR|，完全不含模型预测值
             obs_diff = abs(w_val - m_val)
@@ -276,7 +308,7 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
     cd_summer = filter_by_observations("CHM00056187", (6, 7, 8), 250.0, 1200.0)
     bj_summer = filter_by_observations("CHM00054511", (6, 7, 8, 9), 600.0, 2200.0)
     bj_high_base = filter_by_observations("CHM00054511", (1, 2, 3, 4, 10, 11, 12), 900.0, 3500.0, max_rh0=60.0, allow_inv=True)
-    bj_inv_cloud = filter_by_observations("CHM00054511", (1, 2, 11, 12), 900.0, 2000.0, allow_inv=False)
+    bj_inv_cloud = filter_by_observations("CHM00054511", (1, 2, 11, 12), 900.0, 2000.0, allow_inv=True, min_cap_inv_c=2.0)
 
     inv_cands = [
         r for r in modeled_rows
@@ -322,37 +354,17 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
     t_sub = t_e[mask]
     td_sub = td_e[mask]
 
-    p0 = p_pa[0]
     t0_k = t_e[0] + 273.15
     rh0_f = rh_e[0] / 100.0
-    e0, _, _, r_m, c_pm, _ = tm.moist_air_properties(p0, t0_k, rh0_f)
     z_lcl_m = float(case_row["z_lcl_romps_m"])
     z_lcl_km = z_lcl_m / 1000.0
 
+    # 直接调用 02_thermo_model.py 唯一统一积分器（亚步长 LCL 插值 + 含 1+r_s/eps 因子的 RK2 湿绝热积分）
     zg_km = np.linspace(0.0, 4.5, 226)
     ln_pg = np.interp(zg_km, z_agl_km, np.log(p_pa))
     pg = np.exp(ln_pg)
-    tp_c = np.zeros_like(zg_km)
-    tp_k = t0_k
-    tp_c[0] = t_e[0]
-    sat = False
-    x_v0 = e0 / p0
-    for k in range(1, len(zg_km)):
-        dp = pg[k] - pg[k - 1]
-        if not sat:
-            tk_new = tp_k * ((pg[k] / pg[k - 1]) ** (r_m / c_pm))
-            if x_v0 * pg[k] >= float(tm.saturation_vapor_pressure(tk_new)):
-                sat = True
-            tp_k = tk_new
-        else:
-            es_l = min(0.95 * pg[k - 1], float(tm.saturation_vapor_pressure(tp_k)))
-            rs_l = tm.EPS * es_l / max(1.0, pg[k - 1] - es_l)
-            lv_l = tm.latent_heat_vaporization(tp_k)
-            dtdp = (tm.R_D * tp_k + lv_l * rs_l) / (
-                pg[k - 1] * (tm.C_PD + rs_l * tm.C_PV + (lv_l ** 2 * rs_l * (tm.EPS + rs_l)) / (tm.R_D * tp_k ** 2))
-            )
-            tp_k = tp_k + dp * dtdp
-        tp_c[k] = tp_k - 273.15
+    par_res = tm.integrate_parcel_profile(zg_km * 1000.0, pg, t0_k, rh0_f, compute_dewpoint=False)
+    tp_c = par_res["t_parcel_k"] - 273.15
 
     # 严格按完整 Wang & Rossow (1995) 三判据识别出的云层区间绘制阴影，确保图、表与算法完全一致
     wr_layers_str = (case_row.get("wr95_layers") or "").strip()
@@ -570,15 +582,6 @@ def make_fig4_cloud_top_el():
     save_both(fig, "fig4_cloud_top_el")
 
 
-def compute_capping_inversion_c(levels: list, z_top_m: float) -> float:
-    """直接从实测探空廓线计算云顶 z_top_m 附近 [z_top-100 m, z_top+500 m] 的封顶逆温温跃 ΔT (°C)"""
-    near_top = [lv["t_c"] for lv in levels if z_top_m - 100.0 <= lv["z_agl"] <= z_top_m + 60.0]
-    above_top = [lv["t_c"] for lv in levels if z_top_m <= lv["z_agl"] <= z_top_m + 500.0]
-    if not near_top or not above_top:
-        return 0.0
-    return max(0.0, max(above_top) - min(near_top))
-
-
 def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_profiles: dict):
     """
     自动导出表 1 的 LaTeX 行文件 (latex/table1_rows.tex) 与全流程校验摘要 (data/processed/verification_report.json)，
@@ -617,12 +620,11 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
         elif "夏季季风低云" in lbl and c.get("z_el_obs_m") not in (None, "", "None"):
             note = f"{metar_base_tex}（多层云，EL {float(c['z_el_obs_m'])/1000.0:.1f} km）"
         elif "干冷季高云底" in lbl:
-            note = f"{metar_base_tex}（图 3b，冰面饱和云层）"
+            note = f"{metar_base_tex}（图 3b，冰面 LCL {float(c['z_lcl_ice_m']):.0f} m）"
         elif "逆温盖帽低云" in lbl:
             prof_lv = all_profiles[c["station_id"]][c["datetime_utc"]]
-            cap_dt = compute_capping_inversion_c(prof_lv, float(c["wr95_top_m"]))
-            z_top_km = float(c["wr95_top_m"]) / 1000.0
-            note = f"{metar_base_tex}（${z_top_km:.1f}\\ \\mathrm{{km}}$ 处 $+{cap_dt:.1f}\\,^\\circ\\mathrm{{C}}$ 逆温顶）"
+            cap_dt, zb_inv, zt_inv = compute_capping_inversion_info(prof_lv, float(c["wr95_top_m"]))
+            note = f"{metar_base_tex}（${zb_inv/1000.0:.2f}\\text{{--}}{zt_inv/1000.0:.2f}\\ \\mathrm{{km}}$ $+{cap_dt:.1f}\\,^\\circ\\mathrm{{C}}$ 逆温）"
         else:
             note = f"{metar_base_tex}（贴地辐射逆温抑制抬升）"
 
@@ -717,6 +719,7 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
             "lowest_6km_cloud_boundary_flags": low_flag_counts,
         }
 
+    subzero_count = sum(1 for r in modeled_rows if float(r.get("t_lcl_romps_c", 0.0)) < 0.0)
     report = {
         "environment": {
             "python": sys.version.split()[0],
@@ -728,6 +731,10 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
         "raw_data_sha256_all_verified": all_ok,
         "raw_files": raw_checks,
         "total_soundings": len(modeled_rows),
+        "subzero_lcl_soundings": {
+            "count": subzero_count,
+            "percentage": round(100.0 * subzero_count / max(1, len(modeled_rows)), 1),
+        },
         "metar_time_offset_audit": metar_time_audit,
         "wr95_boundary_audit": wr95_boundary_audit,
         "table1_curated_cases": [
@@ -736,6 +743,8 @@ def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_pr
                 "datetime_utc": c["datetime_utc"],
                 "reltime_utc": c.get("reltime_utc", ""),
                 "z_lcl_exact_m": float(c["z_lcl_romps_m"]),
+                "t_lcl_exact_c": float(c.get("t_lcl_romps_c", 0.0)),
+                "z_lcl_ice_m": float(c.get("z_lcl_ice_m", 0.0)),
                 "wr95_base_m": float(c["wr95_base_m"]) if c["wr95_base_m"] not in (None, "", "None") else None,
                 "wr95_top_m": float(c["wr95_top_m"]) if c["wr95_top_m"] not in (None, "", "None") else None,
                 "wr95_boundary_flag": c.get("wr95_boundary_flag", "none"),

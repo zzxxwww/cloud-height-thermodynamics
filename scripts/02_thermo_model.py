@@ -29,9 +29,11 @@ EPS = R_D / R_V     # 分子量之比 M_v / M_d ≈ 0.62197
 C_PD = 1005.0       # 干空气定压比热容 [J/(kg·K)]
 C_PV = 1870.0       # 水蒸气定压比热容 [J/(kg·K)]
 C_L = 4190.0        # 液态水比热容 [J/(kg·K)]
+C_I = 2106.0        # 冰定压比热容 [J/(kg·K)]
 T_REF = 273.16      # 水三相点参考温度 [K]
 E_REF = 611.657     # 三相点饱和水蒸气压 [Pa]
 L_V0 = 2.501e6      # T_REF 处汽化潜热 [J/kg]
+L_S0 = 2.834e6      # T_REF 处升华潜热 [J/kg]
 G_0 = 9.80665       # 标准重力加速度 [m/s^2]
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -166,15 +168,59 @@ def lcl_bolton1980(p0_pa: float, temp0_k: float, rh0_frac: float) -> float:
     return max(0.0, (c_pm / G_0) * (temp0_k - t_lcl))
 
 
+def lcl_ice_romps_exact(p0_pa: float, temp0_k: float, rh0_water_frac: float):
+    """
+    相对冰面饱和的精确抬升凝华高度解析解（Romps 2017, JAS, Eq. 23，用于 T_LCL < 0 °C 时与液态水 LCL 对照）。
+    输入 rh0_water_frac 为常规相对液态水饱和的初始相对湿度。
+    返回: (z_lcl_ice_m, t_lcl_ice_k, p_lcl_ice_pa)
+    """
+    e0, _, _, r_m, c_pm, _ = moist_air_properties(p0_pa, temp0_k, rh0_water_frac)
+    alpha_i = (L_S0 - (C_PV - C_I) * T_REF) / R_V
+    beta_i = (C_PV - C_I) / R_V
+    esi0 = E_REF * ((temp0_k / T_REF) ** beta_i) * math.exp(alpha_i * (1.0 / T_REF - 1.0 / temp0_k))
+    rhi0 = min(1.0, max(1e-4, e0 / max(1e-6, esi0)))
+    if rhi0 >= 0.999999:
+        return 0.0, float(temp0_k), float(p0_pa)
+
+    a_i = c_pm / r_m + (C_I - C_PV) / R_V
+    b_i = -(L_S0 + (C_I - C_PV) * T_REF) / (R_V * temp0_k)
+    c_i = b_i / a_i
+    arg = (rhi0 ** (1.0 / a_i)) * c_i * math.exp(c_i)
+    arg = min(-1e-15, max(arg, -1.0 / math.e + 1e-15))
+    w_val = float(np.real(lambertw(arg, k=-1)))
+
+    t_lcl_i = (c_i / w_val) * temp0_k
+    p_lcl_i = p0_pa * ((t_lcl_i / temp0_k) ** (c_pm / r_m))
+    z_lcl_i = (c_pm / G_0) * (temp0_k - t_lcl_i)
+    return z_lcl_i, t_lcl_i, p_lcl_i
+
+
+def dtdp_moist_pseudoadiabatic(temp_k: float, p_pa: float) -> float:
+    """
+    气压坐标下精确假绝热温度斜率 (dT/dp)_m [K/Pa]：
+    由式 (8) (c_pd + r_s c_pv) dT - (1 + r_s) v_m dp + L_v(T) dr_s = 0 严格导出，
+    其中 (1 + r_s) v_m = (1 + r_s / eps) * R_d * T / p，
+    (dr_s / dp)_T = -r_s * (1 + r_s / eps) / p，分子保留完整 (1 + r_s / eps) 精确因子。
+    """
+    es_loc = min(0.95 * p_pa, float(saturation_vapor_pressure(temp_k)))
+    rs_loc = EPS * es_loc / max(1.0, p_pa - es_loc)
+    lv_loc = latent_heat_vaporization(temp_k)
+    num_loc = (1.0 + rs_loc / EPS) * (R_D * temp_k + lv_loc * rs_loc)
+    den_loc = p_pa * (
+        C_PD + rs_loc * C_PV + (lv_loc * lv_loc * rs_loc * (EPS + rs_loc)) / (R_D * temp_k * temp_k)
+    )
+    return num_loc / den_loc
+
+
 def moist_adiabatic_lapse_rate(temp_k: float, p_pa: float) -> float:
     """
-    饱和湿空气假绝热温度递减率 Gamma_m = -dT/dz [K/m]
-    由饱和相变热力学第一定律 c_pd dT - v dp + L_v dr_s = 0 导出。
+    高度坐标下饱和湿空气假绝热温度递减率 Gamma_m = -dT/dz [K/m]
+    由式 (8) 结合饱和气柱静力平衡 dp = -rho_m g dz 导出（保留分子 (1 + r_s) 因子）。
     """
     es = min(0.95 * p_pa, float(saturation_vapor_pressure(temp_k)))
     r_s = EPS * es / max(1.0, p_pa - es)
     lv = latent_heat_vaporization(temp_k)
-    num = 1.0 + (lv * r_s) / (R_D * temp_k)
+    num = (1.0 + r_s) * (1.0 + (lv * r_s) / (R_D * temp_k))
     den = C_PD + r_s * C_PV + (lv * lv * r_s * (EPS + r_s)) / (R_D * temp_k * temp_k)
     return G_0 * num / den
 
@@ -238,6 +284,90 @@ def diagnose_convective_buoyancy(
     return z_lfc, z_el, best_cape
 
 
+def integrate_parcel_profile(
+    z_grid: np.ndarray,
+    p_env: np.ndarray,
+    t_parcel0_k: float,
+    rh0_frac: float,
+    compute_dewpoint: bool = True,
+):
+    """
+    在给定环境气压廓线 (z_grid, p_env) 上统一积分气块绝热抬升轨迹（全库唯一气块积分内核）：
+    - 饱和前：Poisson 干绝热降温 + 摩尔分数守恒 e(p) = x_v0 * p；
+    - 穿越 LCL 步：线性插值精确定位亚步长凝结点 (z_lcl, t_lcl, p_lcl)，剩余亚步长转入二阶 Runge-Kutta 湿绝热积分；
+    - 饱和后：采用含完整 (1 + r_s/eps) 因子的 dtdp_moist_pseudoadiabatic 二阶 Runge-Kutta 积分。
+    """
+    n = len(z_grid)
+    p0_pa = float(p_env[0])
+    e0, r_v0, _, r_m, c_pm, td0_k = moist_air_properties(p0_pa, t_parcel0_k, rh0_frac)
+    x_v0 = e0 / p0_pa
+
+    t_parcel = np.zeros(n)
+    td_parcel = np.zeros(n) if compute_dewpoint else None
+    tv_parcel = np.zeros(n)
+
+    t_parcel[0] = t_parcel0_k
+    if compute_dewpoint:
+        td_parcel[0] = td0_k
+    tv_parcel[0] = virtual_temperature(t_parcel0_k, p0_pa, e0)
+
+    saturated = (rh0_frac >= 0.9999)
+    z_lcl = float(z_grid[0]) if saturated else None
+    t_lcl = float(t_parcel0_k) if saturated else None
+
+    for i in range(1, n):
+        p_prev, p_cur = float(p_env[i - 1]), float(p_env[i])
+        dp = p_cur - p_prev
+        tp_prev = float(t_parcel[i - 1])
+
+        if not saturated:
+            tp_dry = tp_prev * ((p_cur / p_prev) ** (r_m / c_pm))
+            e_cur = x_v0 * p_cur
+            es_cur = float(saturation_vapor_pressure(tp_dry))
+            if e_cur >= es_cur:
+                e_prev = x_v0 * p_prev
+                es_prev = float(saturation_vapor_pressure(tp_prev))
+                d0 = e_prev - es_prev
+                d1 = e_cur - es_cur
+                frac = max(0.0, min(1.0, -d0 / max(1e-12, d1 - d0)))
+                z_lcl = float(z_grid[i - 1] + frac * (z_grid[i] - z_grid[i - 1]))
+                t_lcl = float(tp_prev + frac * (tp_dry - tp_prev))
+                p_lcl = float(p_prev + frac * dp)
+                dp_rem = p_cur - p_lcl
+                k1 = dtdp_moist_pseudoadiabatic(t_lcl, p_lcl)
+                k2 = dtdp_moist_pseudoadiabatic(t_lcl + 0.5 * dp_rem * k1, 0.5 * (p_lcl + p_cur))
+                tp_cur = t_lcl + dp_rem * k2
+                saturated = True
+                es_sat = min(0.95 * p_cur, float(saturation_vapor_pressure(tp_cur)))
+                if compute_dewpoint:
+                    td_parcel[i] = tp_cur
+                tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_sat)
+            else:
+                tp_cur = tp_dry
+                if compute_dewpoint:
+                    td_parcel[i] = dewpoint_from_vapor_pressure(e_cur, td_parcel[i - 1])
+                tv_parcel[i] = virtual_temperature(tp_cur, p_cur, e_cur)
+            t_parcel[i] = tp_cur
+        else:
+            k1 = dtdp_moist_pseudoadiabatic(tp_prev, p_prev)
+            k2 = dtdp_moist_pseudoadiabatic(tp_prev + 0.5 * dp * k1, 0.5 * (p_prev + p_cur))
+            tp_cur = tp_prev + dp * k2
+            es_sat = min(0.95 * p_cur, float(saturation_vapor_pressure(tp_cur)))
+            t_parcel[i] = tp_cur
+            if compute_dewpoint:
+                td_parcel[i] = tp_cur
+            tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_sat)
+
+    return {
+        "t_parcel_k": t_parcel,
+        "td_parcel_k": td_parcel,
+        "tv_parcel_k": tv_parcel,
+        "z_lcl_m": z_lcl,
+        "t_lcl_k": t_lcl,
+        "r_v0": r_v0,
+    }
+
+
 def integrate_two_layer_parcel(
     p0_pa: float,
     temp0_k: float,
@@ -252,9 +382,8 @@ def integrate_two_layer_parcel(
 ):
     """
     在两段式静力自洽环境大气（地表环境基温 temp0_k，0 ~ z_trop 线性递减率 Gamma_e，
-    z_trop 以上平流层逆温 Gamma_strat）中，积分初始温度为 t_parcel0_k（默认等于 temp0_k，
-    也可显式给定边界层热泡微扰温度）的气块从干绝热抬升 -> LCL（云底） -> 湿绝热潜热释放
-    -> EL（由虚温差 T_vp - T_ve = 0 严格判定的浮力平衡云顶）全过程。
+    z_trop 以上平流层逆温 Gamma_strat）中，调用统一积分器 integrate_parcel_profile 求解气块
+    从干绝热抬升 -> LCL（云底） -> 湿绝热潜热释放 -> EL（虚温浮力平衡云顶）全过程。
     """
     if t_parcel0_k is None:
         t_parcel0_k = temp0_k
@@ -265,13 +394,6 @@ def integrate_two_layer_parcel(
     t_env = np.zeros(n)
     p_env = np.zeros(n)
     tv_env = np.zeros(n)
-
-    t_parcel = np.zeros(n)
-    td_parcel = np.zeros(n)
-    tv_parcel = np.zeros(n)
-
-    e0, r_v0, _, r_m, c_pm, td0_k = moist_air_properties(p0_pa, t_parcel0_k, rh0_frac)
-    x_v0 = e0 / p0_pa
 
     # 1. 构建严格基于环境基温 temp0_k 与环境虚温 tv_env 的静力平衡气压场
     t_env[0] = temp0_k
@@ -295,64 +417,14 @@ def integrate_two_layer_parcel(
         p_env[i] = p_env[i - 1] * math.exp(-G_0 * dz_m / (R_D * tv_bar))
         tv_env[i] = virtual_temperature(t_env[i], p_env[i], e_ei)
 
-    # 2. 步进积分气块状态（气块处于准静态力学平衡 p_parcel(z) = p_env(z)）
-    t_parcel[0] = t_parcel0_k
-    td_parcel[0] = td0_k
-    tv_parcel[0] = virtual_temperature(t_parcel0_k, p0_pa, e0)
-
-    saturated = (rh0_frac >= 0.9999)
-    z_lcl = 0.0 if saturated else None
-    t_lcl = t_parcel0_k if saturated else None
-
-    for i in range(1, n):
-        p_prev, p_cur = p_env[i - 1], p_env[i]
-        dp = p_cur - p_prev
-        tp_prev = t_parcel[i - 1]
-
-        if not saturated:
-            tp_cur = tp_prev * ((p_cur / p_prev) ** (r_m / c_pm))
-            e_cur = x_v0 * p_cur
-            es_cur = float(saturation_vapor_pressure(tp_cur))
-            if e_cur >= es_cur:
-                e_prev = x_v0 * p_prev
-                es_prev = float(saturation_vapor_pressure(tp_prev))
-                d0 = e_prev - es_prev
-                d1 = e_cur - es_cur
-                frac = -d0 / max(1e-12, d1 - d0)
-                z_lcl = float(z_grid[i - 1] + frac * dz_m)
-                t_lcl = float(tp_prev + frac * (tp_cur - tp_prev))
-                rem_dz = (1.0 - frac) * dz_m
-                gm = moist_adiabatic_lapse_rate(t_lcl, p_prev + frac * dp)
-                tp_cur = t_lcl - gm * rem_dz
-                saturated = True
-                es_cur = float(saturation_vapor_pressure(tp_cur))
-                td_parcel[i] = tp_cur
-                tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_cur)
-            else:
-                td_parcel[i] = dewpoint_from_vapor_pressure(e_cur, td_parcel[i - 1])
-                tv_parcel[i] = virtual_temperature(tp_cur, p_cur, e_cur)
-            t_parcel[i] = tp_cur
-        else:
-            def dtdp_moist(tk, ppa):
-                es_loc = min(0.95 * ppa, float(saturation_vapor_pressure(tk)))
-                rs_loc = EPS * es_loc / max(1.0, ppa - es_loc)
-                lv_loc = latent_heat_vaporization(tk)
-                num_loc = R_D * tk + lv_loc * rs_loc
-                den_loc = ppa * (
-                    C_PD + rs_loc * C_PV + (lv_loc * lv_loc * rs_loc * (EPS + rs_loc)) / (R_D * tk * tk)
-                )
-                return num_loc / den_loc
-
-            k1 = dtdp_moist(tp_prev, p_prev)
-            t_mid = tp_prev + 0.5 * dp * k1
-            p_mid = 0.5 * (p_prev + p_cur)
-            k2 = dtdp_moist(t_mid, p_mid)
-            tp_cur = tp_prev + dp * k2
-
-            es_cur = min(0.95 * p_cur, float(saturation_vapor_pressure(tp_cur)))
-            t_parcel[i] = tp_cur
-            td_parcel[i] = tp_cur
-            tv_parcel[i] = virtual_temperature(tp_cur, p_cur, es_cur)
+    # 2. 调用统一气块轨迹积分器
+    par = integrate_parcel_profile(z_grid, p_env, t_parcel0_k, rh0_frac, compute_dewpoint=True)
+    t_parcel = par["t_parcel_k"]
+    td_parcel = par["td_parcel_k"]
+    tv_parcel = par["tv_parcel_k"]
+    z_lcl = par["z_lcl_m"]
+    t_lcl = par["t_lcl_k"]
+    r_v0 = par["r_v0"]
 
     # 3. 严格依据虚温差 B_T = T_vp - T_ve 分段诊断云底上方主正浮力区 [LFC, EL]
     buoy_dt = tv_parcel - tv_env
@@ -378,28 +450,30 @@ def integrate_two_layer_parcel(
 
 
 def diagnose_sounding_parcel(levels: list):
-    """在真实 IGRA 探空廓线上积分地表气块湿绝热抬升，返回 LCL、LFC、EL 及气块温度轨迹"""
+    """在真实 IGRA 探空廓线上调用统一积分器积分地表气块湿绝热抬升，返回 LCL（含冰面对照）、EL 及 CAPE"""
     sfc = levels[0]
     p0_pa = sfc["p_pa"]
     t0_k = sfc["t_c"] + 273.15
     rh0_frac = sfc["rh_pct"] / 100.0
 
-    z_lcl_romps, t_lcl_k, p_lcl_pa = lcl_romps2017_exact(p0_pa, t0_k, rh0_frac)
+    z_lcl_romps, t_lcl_k, _ = lcl_romps2017_exact(p0_pa, t0_k, rh0_frac)
+    z_lcl_ice, _, _ = lcl_ice_romps_exact(p0_pa, t0_k, rh0_frac)
     z_lcl_num, _, _ = lcl_numerical_first_law(p0_pa, t0_k, rh0_frac, dz_m=1.0)
     z_lcl_espy = lcl_espy_approx(sfc["t_c"], sfc["td_c"])
     z_lcl_bolton = lcl_bolton1980(p0_pa, t0_k, rh0_frac)
 
-    # 在真实探空气压网格上积分湿绝热气块求真实大气 EL
+    # 在真实探空气压网格上积分湿绝热气块求真实大气准静态平衡高度 EL
     z_obs = np.array([lv["z_agl"] for lv in levels], dtype=float)
     p_obs = np.array([lv["p_pa"] for lv in levels], dtype=float)
     t_obs = np.array([lv["t_c"] + 273.15 for lv in levels], dtype=float)
     rh_obs = np.array([lv["rh_pct"] / 100.0 for lv in levels], dtype=float)
 
-    # 插值到均匀 20 m 高度网格
     z_top = min(16000.0, float(z_obs[-1]))
     if z_top < 3000.0:
         return {
             "z_lcl_romps_m": round(z_lcl_romps, 1),
+            "t_lcl_romps_c": round(t_lcl_k - 273.15, 2),
+            "z_lcl_ice_m": round(z_lcl_ice, 1),
             "z_lcl_num_m": round(z_lcl_num, 1),
             "z_lcl_espy_m": round(z_lcl_espy, 1),
             "z_lcl_bolton_m": round(z_lcl_bolton, 1),
@@ -419,53 +493,16 @@ def diagnose_sounding_parcel(levels: list):
         for k in range(len(z_g))
     ])
 
-    e0, _, _, r_m, c_pm, _ = moist_air_properties(p0_pa, t0_k, rh0_frac)
-    x_v0 = e0 / p0_pa
-
-    tp = np.zeros_like(z_g)
-    tvp = np.zeros_like(z_g)
-    tp[0] = t0_k
-    tvp[0] = virtual_temperature(t0_k, p0_pa, e0)
-    sat = (rh0_frac >= 0.9999)
-
-    def dtdp_moist(tk, ppa):
-        es_loc = min(0.95 * ppa, float(saturation_vapor_pressure(tk)))
-        rs_loc = EPS * es_loc / max(1.0, ppa - es_loc)
-        lv_loc = latent_heat_vaporization(tk)
-        num_loc = R_D * tk + lv_loc * rs_loc
-        den_loc = ppa * (
-            C_PD + rs_loc * C_PV + (lv_loc * lv_loc * rs_loc * (EPS + rs_loc)) / (R_D * tk * tk)
-        )
-        return num_loc / den_loc
-
-    for k in range(1, len(z_g)):
-        p_prev, p_cur = p_e[k - 1], p_e[k]
-        dp = p_cur - p_prev
-        if not sat:
-            tk_cur = tp[k - 1] * ((p_cur / p_prev) ** (r_m / c_pm))
-            e_cur = x_v0 * p_cur
-            es_cur = float(saturation_vapor_pressure(tk_cur))
-            if e_cur >= es_cur:
-                sat = True
-                tvp[k] = virtual_temperature(tk_cur, p_cur, es_cur)
-            else:
-                tvp[k] = virtual_temperature(tk_cur, p_cur, e_cur)
-            tp[k] = tk_cur
-        else:
-            k1 = dtdp_moist(tp[k - 1], p_prev)
-            k2 = dtdp_moist(tp[k - 1] + 0.5 * dp * k1, 0.5 * (p_prev + p_cur))
-            tk_cur = tp[k - 1] + dp * k2
-            es_cur = min(0.95 * p_cur, float(saturation_vapor_pressure(tk_cur)))
-            tp[k] = tk_cur
-            tvp[k] = virtual_temperature(tk_cur, p_cur, es_cur)
-
-    buoy = tvp - tv_e
+    par = integrate_parcel_profile(z_g, p_e, t0_k, rh0_frac, compute_dewpoint=False)
+    buoy = par["tv_parcel_k"] - tv_e
     _, z_el_obs, cape_obs = diagnose_convective_buoyancy(
         z_g, buoy, tv_e, z_lcl_romps, dz, min_offset_m=150.0, min_cape_j_kg=1.0
     )
 
     return {
         "z_lcl_romps_m": round(z_lcl_romps, 1),
+        "t_lcl_romps_c": round(t_lcl_k - 273.15, 2),
+        "z_lcl_ice_m": round(z_lcl_ice, 1),
         "z_lcl_num_m": round(z_lcl_num, 1),
         "z_lcl_espy_m": round(z_lcl_espy, 1),
         "z_lcl_bolton_m": round(z_lcl_bolton, 1),

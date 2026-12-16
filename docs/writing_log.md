@@ -77,3 +77,15 @@
 3. **云顶 EL 理论边界说明与全仓库文件同步**：
    - 在结论第（2）条明确说明文中对云顶的定量讨论限于理想未稀释气块浮力平衡高度（EL）的理论模拟，尚未通过卫星或测云雷达等独立实测云顶数据检验；
    - 将 `docs/outline.md`、`docs/writing_log.md`、`README.md`、全部脚本、处理后 CSV 数据表、核验 JSON、4 幅矢量图及 5 页编译 PDF 统一同步至最新版本。
+
+## 10. 湿绝热精确因子补齐、相态/逆温物理闭环与全量误差口径统一记录
+1. **湿绝热积分方程补齐 $(1 + r_s/\varepsilon)$ 精确因子并统一全库积分内核**：
+   - 修正 `02_thermo_model.py` 与 `03_make_figures.py` 中气压坐标假绝热斜率 $(\mathrm{d}T/\mathrm{d}p)_m$ 漏掉 $(1 + r_s/\varepsilon)$ 系数的问题，并在 `02_thermo_model.py` 中抽离全库唯一的气块轨迹积分函数 `integrate_parcel_profile()`（统一包含亚步长 LCL 根线性插值与二阶 Runge–Kutta 湿绝热积分），消除理想大气、1,337 条探空批处理与图 3 廓线绘图三处代码的数值分叉；
+   - 重跑模型后同步更新正文式 (9)、图 1（$7\ \mathrm{km}$ 潜热增温 $28.1\,^\circ\mathrm{C}$，$z_{\mathrm{EL}} = 11.73\ \mathrm{km}$）与图 4（$\mathrm{RH}_0=88\%, \Gamma_e=4.2\ \mathrm{K/km}$ 处 $z_{\mathrm{EL}}=5.63\ \mathrm{km}$；$\Gamma_e=6.5\ \mathrm{K/km}$ 处 $\mathrm{RH}_0=45\% \to 75\%$ 对应 $z_{\mathrm{EL}}$ 由 $7.21\ \mathrm{km}$ 升至 $12.33\ \mathrm{km}$）。
+2. **个例物理机理与逆温筛选严谨化**：
+   - 将图 3(a) 成都 `2026-03-16 12Z` 在 $2.3\text{--}2.8\ \mathrm{km}$ 处的云内锋面升温层准确界定为**云内湿逆温层**（终止地表气块正浮力于 $2.33\ \mathrm{km}$，上方湿云层仍延续至 $3.71\ \mathrm{km}$）；
+   - 在第 4.3 节明确揭示图 3(b) 北京 `2026-02-28 00Z`（$T_{\mathrm{LCL}}=-9.1\,^\circ\mathrm{C}$，全库共 299 次即 $22.4\%$ 探空满足 $T_{\mathrm{LCL}}<0\,^\circ\mathrm{C}$）中液态水 LCL（$1048.0\ \mathrm{m}$）较冰面饱和抬升高度（$925.9\ \mathrm{m}$）高出约 $122\ \mathrm{m}$、客观上与边界层夹卷负偏差部分抵消的物理机制；
+   - 在 `03_make_figures.py` 中为“逆温盖帽低云”显式加入云顶封顶逆温判据（$\Delta T \ge 2.0\,^\circ\mathrm{C}$ 且云底下方无贴地逆温阻断），自动命中北京 `2026-12-12 12Z`（$1.15\text{--}1.27\ \mathrm{km}$ 单调升温 $+4.8\,^\circ\mathrm{C}$ 封顶于 $1198\ \mathrm{m}$）。
+3. **全量配对统计口径统一与 METAR 表述规范化**：
+   - 摘要、结论与 `README.md` 统一优先报告全量中低云配对样本（`SCT/BKN/OVC` 且 $\le 3.5\ \mathrm{km}$：成都 $N=141$ 平均偏低 $636\ \mathrm{m}$、$\mathrm{RMSE}=783\ \mathrm{m}$；北京 $N=41$ 平均偏低 $366\ \mathrm{m}$、$\mathrm{RMSE}=469\ \mathrm{m}$；剔除低空逆温后成都 $N=75$ 平均偏低 $454\ \mathrm{m}$），不再在摘要与结论中放大北京 $N=9$ 无逆温小样本；
+   - 将“激光云高仪实测”统一规范为“机场 METAR 实测云底”（注明 $100\ \mathrm{ft}\approx 30.5\ \mathrm{m}$ 分档编报），放球提前时间改为“通常提前约 $45\ \mathrm{min}$（中位数 $45.0\ \mathrm{min}$）”，重新编译核验全文严格保持 **5 页双栏满版均衡**。

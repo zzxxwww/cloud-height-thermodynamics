@@ -1,6 +1,6 @@
-\documentclass[UTF8,twocolumn,zihao=5,linespread=1.132]{ctexart}
+\documentclass[UTF8,twocolumn,zihao=5,linespread=1.112]{ctexart}
 
-\usepackage[a4paper,top=1.43cm,bottom=1.43cm,left=1.48cm,right=1.48cm,columnsep=0.55cm]{geometry}
+\usepackage[a4paper,top=1.40cm,bottom=1.40cm,left=1.48cm,right=1.48cm,columnsep=0.55cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -49,7 +49,7 @@
       {\zihao{5}\kaishu 指导老师：胡荣豪\qquad 作者：张晓旺\qquad 学号：2024141220189\par}
     \end{center}
     \vspace{0.25em}
-    \noindent\textbf{摘\quad 要：}云底离地高度与对流云顶高度受近地面湿空气状态与大气垂直热力层结共同控制。本文基于理想气体混合物定律、热力学第一定律、含湿量守恒及变潜热 Clausius--Clapeyron 相变方程，建立一维准静态湿空气绝热抬升数值模型，并在对流层-平流层两段式静力自洽大气结构下利用虚温浮力判据求解未稀释气块的准静态浮力平衡云顶高度（EL）。在 204 组标准气压温湿度网格工况下，步进数值解与 Romps (2017) 基于 Lambert $W_{-1}$ 分支的解析解一致性检验最大偏差为 $3.06\times 10^{-5}\ \mathrm{m}$；与精确解相比，经典 Espy 线性经验公式在低温极干区偏高 $+119\ \mathrm{m}$，在高温中高湿区偏低 $-54\ \mathrm{m}$。利用 NOAA IGRA v2.2 探空数据集中 2026 年 1 月 1 日至 12 月 12 日成都温江站（$N=671$）与北京南郊站（$N=666$）共 1337 条高分辨率廓线及双流（\texttt{ZUUU}）、首都（\texttt{ZBAA}）机场整点同步 METAR 测云报文进行对比验证。结果显示：云底高度主要取决于地表相对湿度 $\mathrm{RH}_0$（或温露差 $T_0-T_{d0}$），四川盆地成都站理论抬升凝结高度（LCL）中位数为 $369\ \mathrm{m}$ 且冬夏接近（冬季 $376\ \mathrm{m}$、夏季 $374\ \mathrm{m}$），华北平原北京站中位数达 $938\ \mathrm{m}$ 且季节差异显著（冬季 $1281\ \mathrm{m}$、夏季 $674\ \mathrm{m}$）；对流云顶高度则由水汽潜热释放量、环境温度递减率 $\Gamma_e$ 与对流层顶逆温层决定；地表绝热 LCL 较机场实测中低云底平均偏低 $344\text{--}454\ \mathrm{m}$（均方根误差 $386\text{--}592\ \mathrm{m}$），反映了上升气块在边界层内的干空气夹卷稀释与站场空间尺度差异。\par
+    \noindent\textbf{摘\quad 要：}云底离地高度与对流云顶高度受近地面湿空气状态与大气垂直热力层结共同控制。本文基于理想气体混合物定律、热力学第一定律、含湿量守恒及变潜热 Clausius--Clapeyron 相变方程，建立一维准静态湿空气绝热抬升数值模型，并在对流层-平流层两段式静力自洽大气结构下利用虚温浮力判据求解未稀释气块的准静态浮力平衡云顶高度（EL）。在 204 组标准气压温湿度网格工况下，步进数值解与 Romps (2017) 基于 Lambert $W_{-1}$ 分支的解析解一致性检验最大偏差为 $3.06\times 10^{-5}\ \mathrm{m}$；与精确解相比，经典 Espy 线性经验公式在低温极干区偏高 $+119\ \mathrm{m}$，在高温中高湿区偏低 $-54\ \mathrm{m}$。利用 NOAA IGRA v2.2 探空数据集中 2026 年 1 月 1 日至 12 月 12 日成都温江站（$N=671$）与北京南郊站（$N=666$）共 1337 条高分辨率廓线及双流（\texttt{ZUUU}）、首都（\texttt{ZBAA}）机场整点 METAR 测云报文进行对比验证。结果显示：云底高度主要取决于地表相对湿度 $\mathrm{RH}_0$（或温露差 $T_0-T_{d0}$），四川盆地成都站理论抬升凝结高度（LCL）中位数为 $369\ \mathrm{m}$ 且冬夏接近（冬季 $376\ \mathrm{m}$、夏季 $374\ \mathrm{m}$），华北平原北京站中位数达 $938\ \mathrm{m}$ 且季节差异显著（冬季 $1281\ \mathrm{m}$、夏季 $674\ \mathrm{m}$）；对流云顶高度由水汽潜热释放量、环境温度递减率 $\Gamma_e$ 与对流层顶逆温层决定；在全部中低云配对样本中，地表绝热 LCL 较机场 METAR 实测云底在成都（$N=141$）与北京（$N=41$）平均分别偏低 $636\ \mathrm{m}$ 与 $366\ \mathrm{m}$（均方根误差 $783\ \mathrm{m}$ 与 $469\ \mathrm{m}$；剔除低空逆温后成都 $N=75$ 平均偏低 $454\ \mathrm{m}$），反映了边界层干空气夹卷稀释与站场时空采样差异。\par
     \vspace{0.35em}
     \noindent\textbf{关键词：}云层高度；抬升凝结高度（LCL）；湿空气热力学；含湿量守恒；汽化潜热；探空廓线
     \vspace{0.8em}
@@ -149,16 +149,16 @@
   (c_{pd} + r_s c_{pv})\,\mathrm{d}T - (1+r_s)v_m\,\mathrm{d}p + L_v(T)\,\mathrm{d}r_s = 0
   \label{eq:first_law_moist}
 \end{equation}
-对饱和混合比 $r_s = \varepsilon e_s(T)/(p-e_s)$ 求全微分，结合 Clausius--Clapeyron 方程与静力平衡关系 $v_m\,\mathrm{d}p \approx -g\,\mathrm{d}z$，对流层内 $r_s \ll 1$，略去分子中的高阶小量 $r_s$，导出湿绝热温度递减率 $\Gamma_m$\cite{wallace2006,bolton1980,emanuel1994}：
+对饱和混合比 $r_s = \varepsilon e_s(T)/(p-e_s)$ 求全微分，注意到 $(1+r_s)v_m = R_d T/(p-e_s) = (1+r_s/\varepsilon)R_d T/p$ 且 $(\partial r_s/\partial p)_T = -r_s(1+r_s/\varepsilon)/p$，结合 Clausius--Clapeyron 方程可得气压坐标下的精确假绝热方程 $(\mathrm{d}T/\mathrm{d}p)_m = (1+r_s/\varepsilon)(R_d T + L_v r_s)/\{p[c_{pd}+r_s c_{pv}+L_v^2 r_s(\varepsilon+r_s)/(R_d T^2)]\}$；代入饱和气柱静力关系 $\mathrm{d}p = -\rho_m g\,\mathrm{d}z$ 即得高度坐标湿绝热温度递减率 $\Gamma_m$\cite{wallace2006,bolton1980,emanuel1994}：
 \begin{equation}
-  \Gamma_m = -\!\left(\frac{\mathrm{d}T}{\mathrm{d}z}\right)_{\!m} \!=\! g\,\frac{1 + \dfrac{L_v r_s}{R_d T}}{c_{pd} + r_s c_{pv} + \dfrac{L_v^2 r_s(\varepsilon + r_s)}{R_d T^2}}
+  \Gamma_m = -\!\left(\frac{\mathrm{d}T}{\mathrm{d}z}\right)_{\!m} \!=\! g\,\frac{(1+r_s)\!\left(1 + \dfrac{L_v r_s}{R_d T}\right)}{c_{pd} + r_s c_{pv} + \dfrac{L_v^2 r_s(\varepsilon + r_s)}{R_d T^2}}
   \label{eq:gamma_m}
 \end{equation}
-因分母中相变等效热容项显著大于分子潜热项，恒有 $\Gamma_m < \Gamma_d$：在温暖湿润的低空云底附近（$T \approx 20\text{--}28\,^\circ\mathrm{C}$），$r_s$ 较大，$\Gamma_m$ 可低至 $3.7\text{--}4.3\ \mathrm{K/km}$；升至对流层高层（$T < -40\,^\circ\mathrm{C}$）后 $r_s \to 0$，$\Gamma_m$ 趋近于干绝热递减率 $\Gamma_d \approx 9.8\ \mathrm{K/km}$。
+因分母中相变等效热容项显著大于分子潜热项，恒有 $\Gamma_m < \Gamma_d$：在温暖湿润的低空云底附近（$T \approx 20\text{--}28\,^\circ\mathrm{C}$），$r_s$ 较大，$\Gamma_m$ 可低至 $3.8\text{--}4.4\ \mathrm{K/km}$；升至对流层高层（$T < -40\,^\circ\mathrm{C}$）后 $r_s \to 0$，$\Gamma_m$ 趋近于干绝热递减率 $\Gamma_d \approx 9.8\ \mathrm{K/km}$。
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.94\columnwidth]{../figures/fig1_mechanism.pdf}
+  \includegraphics[width=0.90\columnwidth]{../figures/fig1_mechanism.pdf}
   \caption{一维湿空气绝热抬升成云热力学过程 $T\text{--}z$ 模拟（$p_0=1000\ \mathrm{hPa}$，环境基温 $T_{e0}=27.5\,^\circ\mathrm{C}$，热泡初温 $T_0=28.2\,^\circ\mathrm{C}$，$\mathrm{RH}_0=66\%$）}
   \label{fig:mechanism}
 \end{figure}
@@ -172,7 +172,7 @@
   \end{cases}
   \label{eq:two_layer_env}
 \end{equation}
-式中 $z_{\mathrm{trop}}$ 为对流层顶高度，平流层递减率取 $\Gamma_{\mathrm{strat}} = -2.2 \sim -2.5\ \mathrm{K/km}$，背景环境相对湿度取 $\mathrm{RH}_e = 50\%$（$\mathrm{RH}_e$ 在 $30\%\text{--}90\%$ 变动时 $z_{\mathrm{EL}}$ 差异不足 $15\ \mathrm{m}$）。先由环境虚温廓线积分静力气压场 $p_e(z)$，再用二阶 Runge--Kutta 法积分式~\eqref{eq:gamma_m}，由云底上方正浮力区上界 $T_{vp}(z_{\mathrm{EL}}) = T_{ve}(z_{\mathrm{EL}})$ 确定未稀释气块的准静态浮力平衡云顶高度 $z_{\mathrm{EL}}$。
+式中 $z_{\mathrm{trop}}$ 为对流层顶高度，平流层递减率取 $\Gamma_{\mathrm{strat}} = -2.2 \sim -2.5\ \mathrm{K/km}$，背景环境相对湿度取 $\mathrm{RH}_e = 50\%$（$\mathrm{RH}_e$ 在 $30\%\text{--}90\%$ 变动时 $z_{\mathrm{EL}}$ 差异不足 $15\ \mathrm{m}$）。先由环境虚温廓线积分静力气压场 $p_e(z)$，再沿 $p_e(z)$ 用二阶 Runge--Kutta 法积分气压坐标精确假绝热方程 $(\mathrm{d}T/\mathrm{d}p)_m$，由云底上方正浮力区上界 $T_{vp}(z_{\mathrm{EL}}) = T_{ve}(z_{\mathrm{EL}})$ 确定未稀释气块的准静态浮力平衡云顶高度 $z_{\mathrm{EL}}$。
 
 \section{模型数值模拟与成京双站真实探空验证}
 
@@ -180,33 +180,33 @@
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.91\columnwidth]{../figures/fig2_lcl_sensitivity.pdf}
+  \includegraphics[width=0.88\columnwidth]{../figures/fig2_lcl_sensitivity.pdf}
   \caption{地表温度 $T_0$ 与相对湿度 $\mathrm{RH}_0$ 对云底高度的影响：（a）精确解 $z_{\mathrm{LCL}}$ 等值线及双站观测期均值点；（b）Espy 经验公式相对于精确解的系统误差分布}
   \label{fig:lcl_sens}
 \end{figure}
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.95\textwidth]{../figures/fig3_station_validation.pdf}
+  \includegraphics[width=0.92\textwidth]{../figures/fig3_station_validation.pdf}
   \caption{成都温江与北京南郊探空验证：（a）成都温江层积低云廓线（2026-03-16~12Z）；（b）北京南郊干冷季较高云底廓线（2026-02-28~00Z）；（c）2026 年 1 月 1 日至 12 月 12 日双站共 1337 次探空分季节理论云底高度 $z_{\mathrm{LCL}}$ 箱线与离群值分布}
   \label{fig:validation}
 \end{figure*}
 
-实测数据取自两套公开权威气象档案：（1）美国国家海洋和大气管理局（NOAA NCEI）全球综合探空档案（IGRA v2.2）\cite{durre2018,igra2data}，提取 2026 年 1 月 1 日至 12 月 12 日每日 00~UTC（北京时间 08 时）与 12~UTC（20 时）高分辨率探空记录，选取湿润四川盆地的成都温江站（\texttt{CHM00056187}，$30.75^\circ\mathrm{N}, 103.87^\circ\mathrm{E}$，据 NOAA ISD 台站元数据取地面海拔 $z_0 = 549.0\ \mathrm{m}$，有效探空 $N=671$ 次）与半干旱季风平原的北京南郊站（\texttt{CHM00054511}，$39.93^\circ\mathrm{N}, 116.28^\circ\mathrm{E}$，由 IGRA 原始地表层实测位势高度核定 $z_0 = 34.0\ \mathrm{m}$，有效探空 $N=666$ 次）；（2）爱荷华环境监测网（IEM）归档库\cite{iemdata}中邻近的成都双流机场（\texttt{ZUUU}，距探空站约 $18\ \mathrm{km}$）与北京首都机场（\texttt{ZBAA}，距探空站约 $30\ \mathrm{km}$）同期 692 个标准时次（00Z/12Z）的航空例行天气报告（METAR），全部 1337 次探空均按 00Z/12Z 名义标准时次与整点报文一一配对（探空气球按业务规范提前约 $45\ \mathrm{min}$ 施放）。
+实测数据取自两套公开权威气象档案：（1）美国国家海洋和大气管理局（NOAA NCEI）全球综合探空档案（IGRA v2.2）\cite{durre2018,igra2data}，提取 2026 年 1 月 1 日至 12 月 12 日每日 00~UTC（北京时间 08 时）与 12~UTC（20 时）高分辨率探空记录，选取湿润四川盆地的成都温江站（\texttt{CHM00056187}，$30.75^\circ\mathrm{N}, 103.87^\circ\mathrm{E}$，据 NOAA ISD 台站元数据取地面海拔 $z_0 = 549.0\ \mathrm{m}$，有效探空 $N=671$ 次）与半干旱季风平原的北京南郊站（\texttt{CHM00054511}，$39.93^\circ\mathrm{N}, 116.28^\circ\mathrm{E}$，由 IGRA 原始地表层实测位势高度核定 $z_0 = 34.0\ \mathrm{m}$，有效探空 $N=666$ 次）；（2）爱荷华环境监测网（IEM）归档库\cite{iemdata}中邻近的成都双流机场（\texttt{ZUUU}，距探空站约 $18\ \mathrm{km}$）与北京首都机场（\texttt{ZBAA}，距探空站约 $30\ \mathrm{km}$）同期 692 个标准时次（00Z/12Z）的航空例行天气报告（METAR，云高按 $100\ \mathrm{ft}\approx 30.5\ \mathrm{m}$ 分档编报），全部 1337 次探空均按 00Z/12Z 名义标准时次与整点报文一一配对（探空气球按业务规范通常提前约 $45\ \mathrm{min}$ 施放，中位数 $45.0\ \mathrm{min}$）。
 
 对探空缺测层位势高度利用虚温压高方程逐层积分插补，并扣除 $z_0$ 转为离地高度 $z_{\mathrm{AGL}}$。探空云层严格按 Wang \& Rossow (1995) 三判据法\cite{wang1995,zhang2010}识别：在 $T < 0\,^\circ\mathrm{C}$ 层位将相对湿度折算为相对冰面饱和蒸气压的有效值 $\mathrm{RH}_{\mathrm{eff}}$，要求连续湿层满足 $\mathrm{RH}_{\mathrm{eff}} \ge 84\%$、层内峰值 $\max\mathrm{RH}_{\mathrm{eff}} \ge 87\%$、云底与云顶边界跃变均超过 $3\%$（地面近饱和接地云层与探空顶部截断层单独标记，分别占检出云层的 $1.7\%$ 与 $0.1\%$），并参照文献\cite{zhang2010}剔除云底低于 $120\ \mathrm{m}$ 且厚度小于 $400\ \mathrm{m}$ 的贴地轻雾层。图~\ref{fig:validation}(a)(b) 与表~\ref{tab:cases} 为按双套观测条件选取的精选对比案例（筛选不引入模型计算值），全样本统计分布由 1337 次探空整体给出。
 
 \subsection{热力学参数敏感性数值模拟}
 
-图~\ref{fig:mechanism} 给出了夏季典型湿热气块（$T_0 = 28.2\,^\circ\mathrm{C}, \mathrm{RH}_0 = 66\%$）在两段式大气（$T_{e0}=27.5\,^\circ\mathrm{C}, \Gamma_e = 6.7\ \mathrm{K/km}, z_{\mathrm{trop}} = 11.5\ \mathrm{km}$）中的抬升轨迹。在 $0 \sim 894\ \mathrm{m}$ 未饱和段，因水汽比热容较大使 $c_{pm} > c_{pd}$，气块以 $\Gamma_d = 9.63\ \mathrm{K/km}$ 降温，露点温度随气压下降以约 $1.8\ \mathrm{K/km}$ 递减，二者交汇于 $z_{\mathrm{LCL}} = 894\ \mathrm{m}$（$T_{\mathrm{LCL}} = 19.6\,^\circ\mathrm{C}$）。越过 LCL 后，水汽凝结潜热使气块温度显著高于橙色虚线所示的干绝热外推线（$z = 7.0\ \mathrm{km}$ 处高出 $28.8\,^\circ\mathrm{C}$），在环境廓线右侧形成正浮力区（$T_{vp} > T_{ve}$），推动云体上升至对流层顶上方 $z_{\mathrm{EL}} = 11.82\ \mathrm{km}$ 处达到浮力平衡。
+图~\ref{fig:mechanism} 给出了夏季典型湿热气块（$T_0 = 28.2\,^\circ\mathrm{C}, \mathrm{RH}_0 = 66\%$）在两段式大气（$T_{e0}=27.5\,^\circ\mathrm{C}, \Gamma_e = 6.7\ \mathrm{K/km}, z_{\mathrm{trop}} = 11.5\ \mathrm{km}$）中的抬升轨迹。在 $0 \sim 894\ \mathrm{m}$ 未饱和段，因水汽比热容较大使 $c_{pm} > c_{pd}$，气块以 $\Gamma_d = 9.63\ \mathrm{K/km}$ 降温，露点温度随气压下降以约 $1.8\ \mathrm{K/km}$ 递减，二者交汇于 $z_{\mathrm{LCL}} = 894\ \mathrm{m}$（$T_{\mathrm{LCL}} = 19.6\,^\circ\mathrm{C}$）。越过 LCL 后，水汽凝结潜热使气块温度显著高于橙色虚线所示的干绝热外推线（$z = 7.0\ \mathrm{km}$ 处高出 $28.1\,^\circ\mathrm{C}$），在环境廓线右侧形成正浮力区（$T_{vp} > T_{ve}$），推动云体上升至对流层顶上方 $z_{\mathrm{EL}} = 11.73\ \mathrm{km}$ 处达到浮力平衡。
 
 在 $T_0 \in [-15, 38]\,^\circ\mathrm{C}$、$\mathrm{RH}_0 \in [15\%, 95\%]$ 共 204 组标准气压网格工况下，步进数值解与式~\eqref{eq:romps_exact} Romps 解析解的一致性检验最大绝对偏差仅为 $3.06\times 10^{-5}\ \mathrm{m}$。由图~\ref{fig:lcl_sens}(a) 可见，$z_{\mathrm{LCL}}$ 等值线近似水平，说明地表相对湿度 $\mathrm{RH}_0$ 是决定云底高度的主导因子：在 $15\text{--}25\,^\circ\mathrm{C}$ 常温区间，$\mathrm{RH}_0$ 每降低 $10\%$，$z_{\mathrm{LCL}}$ 约升高 $250\text{--}340\ \mathrm{m}$；固定 $\mathrm{RH}_0$ 时，温度 $T_0$ 升高亦使云底有所抬升，这源于式~\eqref{eq:rankine_kirchhoff} 饱和蒸气压随温度的非线性增长关系\cite{lawrence2005}。图~\ref{fig:lcl_sens}(b) 显示，在 $p_0=1000\ \mathrm{hPa}$ 标准网格上，Espy 公式在温和湿润区误差小于 $\pm 20\ \mathrm{m}$，在低温极干区（$-15\,^\circ\mathrm{C}, \mathrm{RH}_0=15\%$）偏高 $+119.3\ \mathrm{m}$，在高温中高湿区偏低达 $-53.6\ \mathrm{m}$；在全部 1337 条实测探空样本上，Espy 公式误差范围为 $[-47.9, +143.9]\ \mathrm{m}$（北京 03-18~00Z 极端干燥 $\mathrm{RH}_0=9.7\%$ 时达极值）、平均绝对误差（MAE）为 $14.3\ \mathrm{m}$，而计入对数湿度修正的 Bolton (1980)\cite{bolton1980} 经验公式全样本 MAE 仅为 $1.8\ \mathrm{m}$。
 
-图~\ref{fig:el_sens} 给出了环境温度递减率 $\Gamma_e$ 与地表湿度（对应初始含湿量 $r_{v0}$）对浮力平衡云顶 $z_{\mathrm{EL}}$ 的影响规律，可分为三个特征区间：（1）中低湿抑制区：当 $\mathrm{RH}_0 \le 75\%$ 时，若 $\Gamma_e$ 低于各自的湿绝热起升阈值（$4.6\text{--}6.4\ \mathrm{K/km}$），云底上方无法维持虚温正浮力，对流发展受抑；而在 $\mathrm{RH}_0 = 88\%$（$r_{v0}=22.0\ \mathrm{g/kg}$）的极高湿条件下，因低空 $\Gamma_m$ 低至约 $3.7\ \mathrm{K/km}$，在 $\Gamma_e = 4.2\ \mathrm{K/km}$ 时平衡云顶仍可达 $6.71\ \mathrm{km}$；（2）潜热驱动增长区：在 $\Gamma_e \in [4.8, 7.5]\ \mathrm{K/km}$ 区间，$z_{\mathrm{EL}}$ 随 $\Gamma_e$ 和 $r_{v0}$ 增大而迅速升高，例如 $\Gamma_e = 6.5\ \mathrm{K/km}$ 时，$\mathrm{RH}_0$ 由 $45\%$（$r_{v0}=11.1\ \mathrm{g/kg}$）增至 $75\%$（$r_{v0}=18.7\ \mathrm{g/kg}$），平衡云顶由 $7.68\ \mathrm{km}$ 升至 $12.45\ \mathrm{km}$；（3）对流层顶限制区：气块到达 $z_{\mathrm{trop}} = 12.0\ \mathrm{km}$ 后，平流层逆温迅速消耗正浮力，各曲线在 $12.0\ \mathrm{km}$ 处出现明显折点并收敛于 $12\text{--}14\ \mathrm{km}$，解释了强积雨云云顶常平铺于对流层顶附近的现象。
+图~\ref{fig:el_sens} 给出了环境温度递减率 $\Gamma_e$ 与地表湿度（对应初始含湿量 $r_{v0}$）对浮力平衡云顶 $z_{\mathrm{EL}}$ 的影响规律，可分为三个特征区间：（1）中低湿抑制区：当 $\mathrm{RH}_0 \le 75\%$ 时，若 $\Gamma_e$ 低于各自的湿绝热起升阈值（$4.7\text{--}6.4\ \mathrm{K/km}$），云底上方无法维持虚温正浮力，对流发展受抑；而在 $\mathrm{RH}_0 = 88\%$（$r_{v0}=22.0\ \mathrm{g/kg}$）的极高湿条件下，因低空 $\Gamma_m$ 低至约 $3.8\ \mathrm{K/km}$，在 $\Gamma_e = 4.2\ \mathrm{K/km}$ 时平衡云顶仍可达 $5.63\ \mathrm{km}$；（2）潜热驱动增长区：在 $\Gamma_e \in [4.8, 7.5]\ \mathrm{K/km}$ 区间，$z_{\mathrm{EL}}$ 随 $\Gamma_e$ 和 $r_{v0}$ 增大而迅速升高，例如 $\Gamma_e = 6.5\ \mathrm{K/km}$ 时，$\mathrm{RH}_0$ 由 $45\%$（$r_{v0}=11.1\ \mathrm{g/kg}$）增至 $75\%$（$r_{v0}=18.7\ \mathrm{g/kg}$），平衡云顶由 $7.21\ \mathrm{km}$ 升至 $12.33\ \mathrm{km}$；（3）对流层顶限制区：气块到达 $z_{\mathrm{trop}} = 12.0\ \mathrm{km}$ 后，平流层逆温迅速消耗正浮力，各曲线在 $12.0\ \mathrm{km}$ 处出现明显折点并收敛于 $12\text{--}14\ \mathrm{km}$，解释了强积雨云云顶常平铺于对流层顶附近的现象。
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.93\columnwidth]{../figures/fig4_cloud_top_el.pdf}
+  \includegraphics[width=0.89\columnwidth]{../figures/fig4_cloud_top_el.pdf}
   \caption{对流层环境温度递减率 $\Gamma_e$ 与地表湿度（初始含湿量 $r_{v0}$）对准静态浮力平衡云顶高度 $z_{\mathrm{EL}}$ 的敏感性曲线（两段式预设大气：$T_{e0}=28.0\,^\circ\mathrm{C}$，热泡初温 $T_0=28.5\,^\circ\mathrm{C}$，$p_0=1000\ \mathrm{hPa}$，$\mathrm{RH}_e=50\%$）}
   \label{fig:el_sens}
 \end{figure}
@@ -215,20 +215,20 @@
 
 两站精选观测对比案例与全部 1337 次探空的统计结果见图~\ref{fig:validation} 与表~\ref{tab:cases}：
 
-（1）\textbf{双站精选对比案例廓线分析}：图~\ref{fig:validation}(a) 成都温江春季层积云个例（2026-03-16~12Z）地表 $\mathrm{RH}_0 = 77.1\%$（温露差 $3.9\ \mathrm{K}$，接近该站全年均值），地表未稀释气块 $z_{\mathrm{LCL}} = 491.6\ \mathrm{m}$；实测廓线显示 $0\text{--}500\ \mathrm{m}$ 混合层内露点随高度递减快于绝热露点线，气块经周围较干空气混合稀释后在双流机场实测云底 $792\ \mathrm{m}$（\texttt{BKN}）与探空 WR95 云底 $842\ \mathrm{m}$ 处饱和成云，并在 $2.3\text{--}2.8\ \mathrm{km}$ 呈现云顶逆温。图~\ref{fig:validation}(b) 北京南郊干冷季阴天个例（2026-02-28~00Z）地表 $\mathrm{RH}_0$ 仅为 $53.1\%$（温露差 $8.5\ \mathrm{K}$），气块需抬升至 $z_{\mathrm{LCL}} = 1048.0\ \mathrm{m}$ 达到饱和，与探空冰面过冷云层底界（$947\ \mathrm{m}$）及首都机场实测满天云幂（\texttt{OVC} $1006\ \mathrm{m}$）一致，理论云底高度逾成都个例的 2 倍。
+（1）\textbf{双站精选对比案例廓线分析}：图~\ref{fig:validation}(a) 成都温江春季层积云个例（2026-03-16~12Z）地表 $\mathrm{RH}_0 = 77.1\%$（温露差 $3.9\ \mathrm{K}$，接近该站全年均值），地表未稀释气块 $z_{\mathrm{LCL}} = 491.6\ \mathrm{m}$；实测廓线显示 $0\text{--}500\ \mathrm{m}$ 混合层内露点随高度递减快于绝热露点线，气块经干空气混合稀释后在双流机场 METAR 云底 $792\ \mathrm{m}$（\texttt{BKN}）与探空 WR95 云底 $842\ \mathrm{m}$ 处成云，且在 $2.3\text{--}2.8\ \mathrm{km}$ 存在云内湿逆温层（使地表抬升气块在 $2.33\ \mathrm{km}$ 附近达到浮力平衡，而锋面湿云层仍延续至 $3.71\ \mathrm{km}$）。图~\ref{fig:validation}(b) 北京南郊干冷季阴天个例（2026-02-28~00Z）地表 $\mathrm{RH}_0$ 仅 $53.1\%$（温露差 $8.5\ \mathrm{K}$），按液态水相变算得 $z_{\mathrm{LCL}} = 1048.0\ \mathrm{m}$（$T_{\mathrm{LCL}} = -9.1\,^\circ\mathrm{C}$），与首都机场满天云幂（\texttt{OVC} $1006\ \mathrm{m}$）及探空冰面过冷云底（$947\ \mathrm{m}$）接近；全库共 299 次（$22.4\%$）探空满足 $T_{\mathrm{LCL}} < 0\,^\circ\mathrm{C}$，该个例若按冰面饱和计算抬升凝华高度为 $925.9\ \mathrm{m}$，液态水过冷凝结阈值较冰面高出约 $122\ \mathrm{m}$，与边界层夹卷引起的负偏差部分抵消。
 
 \begin{table*}[t]
   \centering
   \caption{2026 年 1 月 1 日至 12 月 12 日成都温江与北京南郊精选探空对比案例参数、模型计算云高与实测云层对照（离地高度 AGL）}
   \label{tab:cases}
   \footnotesize
-  \setlength{\tabcolsep}{3.0pt}
+  \setlength{\tabcolsep}{2.4pt}
   \input{table1_rows.tex}
 \end{table*}
 
 （2）\textbf{双站观测期气候统计差异}：由图~\ref{fig:validation}(c) 可见，成都温江观测期平均 $\mathrm{RH}_0$ 达 $78.1\%$（平均温露差 $4.30\ \mathrm{K}$），671 次探空中 WR95 检出中低云层 604 次（$90.0\%$，全高度检出率 $91.5\%$），理论 $z_{\mathrm{LCL}}$ 均值为 $545\ \mathrm{m}$、中位数为 $369\ \mathrm{m}$，各季分布紧凑且离群极值不超过 $2.35\ \mathrm{km}$（冬季中位数 $376\ \mathrm{m}$、夏季 $374\ \mathrm{m}$、秋季 $297\ \mathrm{m}$），集中落于图~\ref{fig:lcl_sens}(a) 左上方低云高湿区，与中国探空网长期云底气候态结果一致\cite{zhang2018cbh}。北京南郊平均 $\mathrm{RH}_0$ 为 $59.4\%$（平均温露差 $8.89\ \mathrm{K}$，中低云检出率 $49.5\%$），理论 $z_{\mathrm{LCL}}$ 均值达 $1106\ \mathrm{m}$、中位数 $938\ \mathrm{m}$（成都的 $2.54$ 倍），季节分异与极端干冷离群值突出：冬春季受西北干冷气团控制，$\mathrm{RH}_0$ 均值仅 $46.1\% \sim 53.9\%$，冬季 LCL 中位数达 $1281\ \mathrm{m}$，春季极端干燥时次离群值可达 $4.01\ \mathrm{km}$；夏季受东南季风水汽输送影响，$\mathrm{RH}_0$ 增至 $71.6\%$，LCL 中位数回落至 $674\ \mathrm{m}$，并具备充足潜热支持深对流发展（表~\ref{tab:cases} 北京 06-15 个例准静态平衡云顶达 $12.7\ \mathrm{km}$）。
 
-（3）\textbf{实测云高与绝热模型的差异成因}：对机场 METAR 报出明确中低云底（\texttt{SCT/BKN/OVC} 且云底 $\le 3500\ \mathrm{m}$）的配对样本进行误差统计：成都站无低空逆温样本（$N=75$，$r=0.518$）地表绝热 $z_{\mathrm{LCL}}$ 较云高仪实测值平均偏低 $454 \pm 382\ \mathrm{m}$，平均绝对误差（MAE）为 $459\ \mathrm{m}$，均方根误差（RMSE）为 $592\ \mathrm{m}$（计入逆温的全部中低云 $N=141$ 平均偏低 $636\ \mathrm{m}$）；北京站全部中低云样本（$N=41$，$r=0.647$）平均偏低 $366 \pm 296\ \mathrm{m}$（$\mathrm{MAE}=376\ \mathrm{m}$，$\mathrm{RMSE}=469\ \mathrm{m}$），其中无低空逆温子集（$N=9$，$r=0.907$）平均偏低 $344 \pm 184\ \mathrm{m}$（$\mathrm{RMSE}=386\ \mathrm{m}$）。偏差主要源于三类物理与观测因素：一是\textbf{边界层干空气夹卷}，上升气块穿过混合层时混入周围较干空气，水汽混合比 $r_v$ 随高度下降而推迟饱和高度，这与 Craven 等\cite{craven2002}由约 400 例对流云实测得出“地表未稀释气块 LCL 系统性偏低、改用近地 $100\ \mathrm{hPa}$ 混合层平均气块可消除负偏差”的结论吻合；二是\textbf{逆温层阻挡与封顶}，如北京 01-01 个例虽算得 $z_{\mathrm{LCL}} = 771\ \mathrm{m}$，但贴地辐射逆温阻断了气块抬升，02-25 个例 $1.6\ \mathrm{km}$ 处 $+6.9\,^\circ\mathrm{C}$ 逆温层则将层积云顶限制在 $1577\ \mathrm{m}$；三是\textbf{高空平流、站场时空差异与编报规则}，锋面云系水汽多来自高空平流，探空站与机场相距 $18\text{--}30\ \mathrm{km}$ 且放球较整点报文提前约 $45\ \mathrm{min}$，同时国际民航 METAR 规范在能见度 $\ge 10\ \mathrm{km}$、$1500\ \mathrm{m}$ 以下无云且无积雨云或浓积云时编报 \texttt{CAVOK}（并非全天空无中高云），截断了北京干季大量高云底样本（591 次 \texttt{CAVOK}）。
+（3）\textbf{实测云高与绝热模型的差异成因}：对机场 METAR 报出明确中低云底（\texttt{SCT/BKN/OVC} 且云底 $\le 3500\ \mathrm{m}$）的配对样本统计显示：在全量配对样本中，成都站（$N=141, r=0.297$）地表绝热 $z_{\mathrm{LCL}}$ 较 METAR 实测云底平均偏低 $636 \pm 459\ \mathrm{m}$（$\mathrm{MAE}=650\ \mathrm{m}, \mathrm{RMSE}=783\ \mathrm{m}$），北京站（$N=41, r=0.647$）平均偏低 $366 \pm 296\ \mathrm{m}$（$\mathrm{MAE}=376\ \mathrm{m}, \mathrm{RMSE}=469\ \mathrm{m}$）；剔除 $0\text{--}1.5\ \mathrm{km}$ 低空逆温干扰后，成都无逆温样本（$N=75, r=0.518$）平均偏低收窄为 $454 \pm 382\ \mathrm{m}$（$\mathrm{MAE}=459\ \mathrm{m}, \mathrm{RMSE}=592\ \mathrm{m}$；北京无逆温子集仅 $N=9$ 例，平均偏低 $344 \pm 184\ \mathrm{m}$）。偏差主要源于三类物理与观测因素：一是\textbf{边界层干空气夹卷}，上升气块穿过混合层时混入周围较干空气，水汽混合比 $r_v$ 随高度下降而推迟饱和高度，这与 Craven 等\cite{craven2002}由约 400 例对流云实测得出“地表未稀释气块 LCL 系统性偏低、改用近地 $100\ \mathrm{hPa}$ 混合层平均气块可消除负偏差”的结论吻合；二是\textbf{逆温层阻挡与封顶}，如北京 01-01 个例虽算得 $z_{\mathrm{LCL}} = 771\ \mathrm{m}$，但贴地辐射逆温阻断了气块抬升，12-12 个例 $1.15\text{--}1.27\ \mathrm{km}$ 处 $+4.8\,^\circ\mathrm{C}$ 单调逆温层则将层积云顶限制在 $1198\ \mathrm{m}$；三是\textbf{高空平流、站场时空差异与编报规则}，锋面云系水汽多来自高空平流，探空站与机场相距 $18\text{--}30\ \mathrm{km}$ 且放球通常较整点报文提前约 $45\ \mathrm{min}$（中位数），同时国际民航 METAR 规范在能见度 $\ge 10\ \mathrm{km}$、$1500\ \mathrm{m}$ 以下无云且无积雨云或浓积云时编报 \texttt{CAVOK}（并非全天空无中高云），截断了北京干季大量高云底样本（591 次 \texttt{CAVOK}）。
 
 \section{结论}
 
@@ -238,12 +238,12 @@
 
 （2）凝结释放的汽化潜热显著降低了饱和气块的降温率（$\Gamma_m < \Gamma_d$），对流云顶高度取决于水汽潜热供给量（初始含湿量 $r_{v0}$）与大气垂直层结（环境递减率 $\Gamma_e$）的共同作用，对流层顶与低空逆温层分别限制了深对流云与层积云的发展高度；本文对云顶的定量讨论限于理想未稀释气块浮力平衡高度（EL）的理论模拟，尚未通过卫星或测云雷达等独立实测云顶数据检验。
 
-（3）实测对比表明，湿润盆地成都站理论云底 LCL 中位数为 $369\ \mathrm{m}$ 且四季稳定，半干旱季风区北京站中位数达 $938\ \mathrm{m}$ 且呈冬高（$1281\ \mathrm{m}$）夏低（$674\ \mathrm{m}$）分布；地表无夹卷绝热 LCL 较激光云高仪实测中低云底平均偏低 $344\text{--}454\ \mathrm{m}$（均方根误差 $386\text{--}592\ \mathrm{m}$），定量体现了边界层干空气夹卷稀释效应及站场空间尺度差异。
+（3）实测对比表明，湿润盆地成都站理论云底 LCL 中位数为 $369\ \mathrm{m}$ 且四季稳定，半干旱季风区北京站中位数达 $938\ \mathrm{m}$ 且呈冬高（$1281\ \mathrm{m}$）夏低（$674\ \mathrm{m}$）分布；在全部中低云配对样本中，地表无夹卷绝热 LCL 较机场 METAR 实测云底在成都（$N=141$）与北京（$N=41$）平均分别偏低 $636\ \mathrm{m}$ 与 $366\ \mathrm{m}$（剔除低空逆温后成都 $N=75$ 平均偏低 $454\ \mathrm{m}$），定量体现了边界层干空气夹卷稀释效应及站场时空采样差异。
 
 \begingroup
 \footnotesize
 \raggedright
-\setlength{\bibsep}{0.7pt}
+\setlength{\bibsep}{0.5pt}
 \bibliography{references}
 \endgroup
 

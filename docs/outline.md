@@ -38,13 +38,13 @@
   - 计入比热容差引起的变潜热线性关系 $L_v(T)$，积分导出 Rankine–Kirchhoff 饱和蒸气压方程；
   - 建立步进数值解并与 Romps (2017) Lambert $W_{-1}$ 解析解、Espy 线性经验公式及 Bolton (1980) 经验公式对比。
 - **3.3 凝结后湿绝热过程与云顶高度（EL）闭合估算**：
-  - 以 $1\ \mathrm{kg}$ 干空气与 $r_s\ \mathrm{kg}$ 饱和水汽体系为基准导出假绝热递减率 $\Gamma_m < \Gamma_d$；
-  - 建立“对流层线性递减 + 平流层逆温”两段式静力自洽环境廓线（显式给定 $\mathrm{RH}_e = 50\%$ 等背景参数），用二阶 Runge–Kutta 法积分并由 $T_{vp}(z_{\mathrm{EL}}) = T_{ve}(z_{\mathrm{EL}})$ 确定准静态浮力平衡云顶高度 $z_{\mathrm{EL}}$。
+  - 以 $1\ \mathrm{kg}$ 干空气与 $r_s\ \mathrm{kg}$ 饱和水汽体系为基准，完整保留 $(1 + r_s/\varepsilon)$ 精确膨胀功与减压析湿因子，导出气压坐标精确假绝热方程 $(\mathrm{d}T/\mathrm{d}p)_m$ 与高度坐标递减率 $\Gamma_m < \Gamma_d$；
+  - 建立“对流层线性递减 + 平流层逆温”两段式静力自洽环境廓线（显式给定 $\mathrm{RH}_e = 50\%$ 等背景参数），调用全库统一的亚步长 LCL 插值 + 二阶 Runge–Kutta 气块积分器沿 $p_e(z)$ 积分，由 $T_{vp}(z_{\mathrm{EL}}) = T_{ve}(z_{\mathrm{EL}})$ 确定准静态浮力平衡云顶高度 $z_{\mathrm{EL}}$。
 
 ### 4. 模型数值模拟与成京双站真实探空验证
 - **4.1 观测数据来源与处理方法**：
   - NOAA NCEI IGRA v2.2 成都温江站（`CHM00056187`，NOAA ISD 元数据海拔 $z_0 = 549.0\ \mathrm{m}$，$N=671$）与北京南郊站（`CHM00054511`，IGRA 地表层实测位势高度核定 $z_0 = 34.0\ \mathrm{m}$，$N=666$）；
-  - IEM 归档的成都双流（`ZUUU`，距站约 $18\ \mathrm{km}$）与北京首都（`ZBAA`，距站约 $30\ \mathrm{km}$）同期 692 个标准时次（`00Z/12Z`）整点 METAR 测云报文（气球按 WMO 规范提前约 $45\ \mathrm{min}$ 施放，完整时间差审计存盘于 `data/processed/verification_report.json`）；
+  - IEM 归档的成都双流（`ZUUU`，距站约 $18\ \mathrm{km}$）与北京首都（`ZBAA`，距站约 $30\ \mathrm{km}$）同期 692 个标准时次（`00Z/12Z`）整点 METAR 测云报文（云高按 $100\ \mathrm{ft}\approx 30.5\ \mathrm{m}$ 分档编报，气球按 WMO 规范通常提前约 $45\ \mathrm{min}$ 施放，完整时间差审计存盘于 `data/processed/verification_report.json`）；
   - 完整实施 Wang & Rossow (1995) 三判据法（$T < 0\,^\circ\mathrm{C}$ 折算冰面有效相对湿度 $\mathrm{RH}_{\mathrm{eff}}$、湿层 $\ge 84\%$、峰值 $\ge 87\%$、底顶边界跃变 $> 3\%$，并对地面近饱和接地云层与探空顶截断层单独标记，剔除贴地浅薄轻雾层）。
 - **4.2 热力学参数敏感性数值模拟**：气块热力相变与潜热增温轨迹（图 1）、$T_0\text{--}\mathrm{RH}_0$ 对 LCL 的控制与 Espy/Bolton 误差对比（图 2）、$\Gamma_e$ 与初始含湿量 $r_{v0}$ 对准静态平衡云顶 EL 的三区间敏感性规律（图 4）。
 - **4.3 成都温江与北京南郊实测对比及偏差成因**：
