@@ -490,8 +490,11 @@ def verify_numerical_vs_romps():
             diffs.append(abs(z_num - z_romps))
             espy_diffs.append(z_espy - z_romps)
 
-    print("=== 模型交叉校验 (204 组温湿度工况, T0 in [-15, 38] °C, RH0 in [15%, 95%]) ===")
-    print(f"  第一性原理数值解 vs Romps (2017) 精确解析解: 最大绝对偏差 = {max(diffs):.4f} m, 平均绝对偏差 = {np.mean(diffs):.4f} m")
+    print("=== 数值求解器与解析解一致性检验 (204 组温湿度工况, p0=1000 hPa, T0 in [-15, 38] °C, RH0 in [15%, 95%]) ===")
+    print(
+        f"  第一性原理步进数值解 vs Romps (2017) Lambert W 解析解: "
+        f"最大绝对偏差 = {max(diffs):.2e} m, 平均绝对偏差 = {np.mean(diffs):.2e} m"
+    )
     print(f"  Espy 线性经验公式 vs Romps (2017) 精确解析解: 偏差范围 = [{min(espy_diffs):.1f} m, +{max(espy_diffs):.1f} m]")
 
 
@@ -542,23 +545,28 @@ def run_batch_on_soundings():
             f"检出正浮力对流潜势样本={len(els)} 次 (平均理论 EL={np.mean(els) if len(els) else 0:.0f} m)"
         )
 
-        # 对存在低中层云 (METAR 报告最低云底 <= 3500 m 且为 BKN/OVC/SCT) 的实测对比
-        low_cloud_metar = [
-            (float(r["z_lcl_romps_m"]), float(r["metar_lowest_m"]))
-            for r in sub
-            if r["metar_lowest_m"] not in (None, "")
-            and r["metar_lowest_cov"] in ("SCT", "BKN", "OVC")
-            and float(r["metar_lowest_m"]) <= 3500.0
-            and int(r["has_low_inv"]) == 0
-        ]
-        if low_cloud_metar:
-            arr_m = np.array(low_cloud_metar)
-            bias = np.mean(arr_m[:, 0] - arr_m[:, 1])
-            mae = np.mean(np.abs(arr_m[:, 0] - arr_m[:, 1]))
-            corr = np.corrcoef(arr_m[:, 0], arr_m[:, 1])[0, 1] if len(arr_m) > 2 else float("nan")
-            print(
-                f"    -> 无低空逆温中低云样本 (N={len(arr_m)}): LCL vs METAR 最低云底 相关系数 r={corr:.3f}, 平均偏差={bias:+.0f} m, MAE={mae:.0f} m"
-            )
+        # 对存在低中层云 (METAR 报告最低云底 <= 3500 m 且为 SCT/BKN/OVC) 的配对误差统计 (含全部样本与无低空逆温子集)
+        for tag_sub, require_no_inv in [("全部中低云(SCT/BKN/OVC<=3.5km)", False), ("无低空逆温中低云(SCT/BKN/OVC<=3.5km)", True)]:
+            low_cloud_metar = [
+                (float(r["z_lcl_romps_m"]), float(r["metar_lowest_m"]))
+                for r in sub
+                if r["metar_lowest_m"] not in (None, "")
+                and r["metar_lowest_cov"] in ("SCT", "BKN", "OVC")
+                and float(r["metar_lowest_m"]) <= 3500.0
+                and ((not require_no_inv) or int(r["has_low_inv"]) == 0)
+            ]
+            if low_cloud_metar:
+                arr_m = np.array(low_cloud_metar)
+                dif = arr_m[:, 0] - arr_m[:, 1]
+                bias = float(np.mean(dif))
+                sd = float(np.std(dif, ddof=1)) if len(dif) > 1 else 0.0
+                mae = float(np.mean(np.abs(dif)))
+                rmse = float(np.sqrt(np.mean(dif ** 2)))
+                corr = float(np.corrcoef(arr_m[:, 0], arr_m[:, 1])[0, 1]) if len(arr_m) > 2 else float("nan")
+                print(
+                    f"    -> {tag_sub} (N={len(arr_m)}): r={corr:.3f}, "
+                    f"Mean Bias={bias:+.0f}±{sd:.0f} m, MAE={mae:.0f} m, RMSE={rmse:.0f} m"
+                )
 
 
 if __name__ == "__main__":

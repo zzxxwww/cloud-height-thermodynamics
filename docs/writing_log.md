@@ -55,3 +55,14 @@
    - 全部 Python 脚本输出 CSV 统一指定 `lineterminator="\n"` 并新增 `.gitattributes` 锁定 LF 行尾，消除跨操作系统重跑产生的 CRLF 伪 diff；
    - `01_fetch_data.py` 改用 `shutil.which("curl")` 跨平台检索系统 `curl`；
    - `02_thermo_model.py` 抽离通用函数 `diagnose_convective_buoyancy()`，统一理论与实测廓线的虚温正浮力判据，并对“正—负—正”多峰层结按主正浮力段分段积分 CAPE 与线性插值 EL。
+
+## 8. 完整 WR95 三判据算法、配对统计深化与自动化制表修订记录
+1. **完整实现 Wang & Rossow (1995) 三判据探空云层识别算法**：
+   - 在 `scripts/01_fetch_data.py` 中新增冰面 Rankine–Kirchhoff 饱和蒸气压公式，对 $T < 0\,^\circ\mathrm{C}$ 层位将相对液面湿度折算为相对冰面有效湿度 $\mathrm{RH}_{\mathrm{eff}} = \mathrm{RH}_w \cdot e_{sw}(T)/e_{si}(T)$；
+   - 严格实施 WR95 完整三判据：连续湿层内 $\mathrm{RH}_{\mathrm{eff}} \ge 84\%$、层内峰值 $\max\mathrm{RH}_{\mathrm{eff}} \ge 87\%$、云底与云顶边界跃变均 $> 3\%$，并参照 Zhang et al. (2010) 剔除云底 $< 120\ \mathrm{m}$ 且厚度 $< 400\ \mathrm{m}$ 的贴地浅薄轻雾层；图 3(a)(b) 云层阴影区直接由该完整 WR95 云层区间驱动绘制。
+2. **测站海拔元数据溯源与 METAR 整点严格配对统计**：
+   - 明确测站海拔溯源依据：成都温江站（`CHM00056187`）据 NOAA ISD 台站元数据核定地面海拔 $549.0\ \mathrm{m}$；北京南郊站（`CHM00054511`）直接由 IGRA v2.2 原始档案 527 条 `LVLTYP2=1` 地表层实测位势高度核定 $34.0\ \mathrm{m}$；
+   - 将 IEM 机场 METAR 时间窗严格对齐至 `2026-01-01 00Z` 至 `2026-12-12 12Z` 的 692 个标准时次，全部 1337 次探空均实现 $|\Delta t| = 0\ \mathrm{min}$ 整点精确配对；补充披露完整配对误差指标（成都无逆温中低云 $N=75$: $\text{Mean Bias}=-454\pm 382\ \mathrm{m}, \mathrm{MAE}=459\ \mathrm{m}, \mathrm{RMSE}=592\ \mathrm{m}$；北京全部中低云 $N=41$: $\text{Mean Bias}=-366\pm 296\ \mathrm{m}, \mathrm{MAE}=376\ \mathrm{m}, \mathrm{RMSE}=469\ \mathrm{m}$，无逆温子集 $N=9$: $-344\pm 184\ \mathrm{m}, \mathrm{RMSE}=386\ \mathrm{m}$）并准确说明 ICAO `CAVOK` 编报规则与 $18\text{--}30\ \mathrm{km}$ 站场距离影响。
+3. **图表诚实性与表 1 脚本自动化导出**：
+   - 图 3(c) 启用 `showfliers=True` 完整展示全样本分季节离群极值（如北京春季极端干空气时次 $4.01\ \mathrm{km}$）；在纯观测选例规则下，图 3(a) 自动提取成都 `2026-03-16 12Z` 层积云个例（$z_{\mathrm{LCL}}=492\ \mathrm{m}$，`METAR BKN` $792\ \mathrm{m}$，`WR95` $842\ \mathrm{m}$），直观呈现盆地低云特征与混合层干空气夹卷抬升效应；
+   - 由 `03_make_figures.py` 自动生成 `latex/table1_rows.tex`（采用 `tabular*{\textwidth}{@{\extracolsep{\fill}}...}` 均衡列间距）与 `data/processed/verification_report.json`，消除手工转录环节，最终 PDF 严格保持 **5 页双栏满版均衡**。

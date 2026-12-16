@@ -11,11 +11,11 @@
 1. **物理自洽的一维热力学模型（零经验凑数参数）**：
    - 未凝结阶段遵循理想气体混合物定律、热力学第一定律（$\mathrm{d}h = v\,\mathrm{d}p$）与**含湿量（水汽混合比 $r_v$）守恒**，水蒸气分压随总压成比例下降 $e(p) = e_0(p/p_0)$；
    - 计入水蒸气与液态水比热容差引起的变潜热关系 $L_v(T) = L_{v0} + (c_{pv}-c_l)(T-T_{\mathrm{ref}})$，精确积分 Rankine–Kirchhoff（Clausius–Clapeyron）饱和蒸气压方程；
-   - 在 204 组温湿度工况网格下，第一性原理步进数值解与 **Romps (2017, *JAS*)** 基于 Lambert $W_{-1}$ 分支的精确解析解最大偏差仅为 **$3.1\times 10^{-5}\ \mathrm{m}$**；
-   - 越过抬升凝结高度（LCL，理论对流云底）后耦合相变潜热源项积分湿绝热递减率 $\Gamma_m$，并在“对流层 + 对流层顶逆温层”两段式静力自洽环境大气中基于虚温浮力判据闭合求解平衡高度（EL，理论对流云顶）。
-2. **双站权威实测对比验证（2026-01-01 至 2026-12-12 共 1,337 次探空 + 1,392 条机场 METAR 测云报文）**：
-   - **成都温江探空站（`CHM00056187`）**：亚热带湿润四川盆地，海拔 $549.0\ \mathrm{m}$，2026 年有效探空 $N=671$ 次，配套成都双流国际机场（`ZUUU`）METAR 实测云高；
-   - **北京南郊探空站（`CHM00054511`）**：温带半干旱季风平原，海拔 $32.5\ \mathrm{m}$，2026 年有效探空 $N=666$ 次，配套北京首都国际机场（`ZBAA`）METAR 实测云高。
+   - 在 204 组标准气压温湿度工况网格下，第一性原理步进数值解与 **Romps (2017, *JAS*)** 基于 Lambert $W_{-1}$ 分支的精确解析解一致性检验最大偏差仅为 **$3.06\times 10^{-5}\ \mathrm{m}$**；
+   - 越过抬升凝结高度（LCL，理论对流云底）后耦合相变潜热源项积分湿绝热递减率 $\Gamma_m$，并在“对流层 + 对流层顶逆温层”两段式静力自洽环境大气中基于虚温浮力判据闭合求解未稀释气块的准静态浮力平衡云顶高度（EL）。
+2. **双站权威实测对比验证（2026-01-01 至 2026-12-12 共 1,337 次高分辨率探空 + 双站各 692 个整点时次 METAR 精确同步配对）**：
+   - **成都温江探空站（`CHM00056187`）**：亚热带湿润四川盆地，海拔 $549.0\ \mathrm{m}$（据 NOAA ISD 台站元数据核定），有效探空 $N=671$ 次，全部与成都双流国际机场（`ZUUU`，距站约 $18\ \mathrm{km}$）整点 METAR 报文精确配对（$|\Delta t|=0\ \mathrm{min}$）；
+   - **北京南郊探空站（`CHM00054511`）**：温带半干旱季风平原，海拔 $34.0\ \mathrm{m}$（由 IGRA v2.2 原始地表层 `LVLTYP2=1` 实测位势高度核定），有效探空 $N=666$ 次，全部与北京首都国际机场（`ZBAA`，距站约 $30\ \mathrm{km}$）整点 METAR 报文精确配对（$|\Delta t|=0\ \mathrm{min}$）。
 
 ---
 
@@ -28,7 +28,8 @@
 | 全年平均地表温露差 $\overline{T_0 - T_{d0}}$ | **4.30 K** | **8.89 K** | 温露差直接决定气块达饱和所需绝热降温量 |
 | 全年理论云底 $z_{\mathrm{LCL}}$ 中位数（均值） | **369 m**（545 m） | **938 m**（1106 m） | 北京全年理论云底中位数约为成都的 **2.54 倍** |
 | 冬季 / 夏季 $z_{\mathrm{LCL}}$ 中位数 | **376 m / 374 m** | **1281 m / 674 m** | 成都四季恒定低云；北京冬干高云底、夏湿云底骤降 |
-| 探空检出高湿云层比例（$\mathrm{RH}\ge 87\%$） | **90.8%**（609/671） | **42.8%**（285/666） | 与“蜀犬吠日”和华北多晴空干冷日的气候事实一致 |
+| 探空 WR95 三判据检出中低云比例（全高度） | **90.0%**（91.5%） | **49.5%**（64.9%） | 完整 Wang & Rossow (1995) 含冰面折算与 $>3\%$ 边界跃变 |
+| 中低云配对绝热 LCL 平均偏差（RMSE） | **-454 m**（592 m，$N=75$） | **-344 m**（386 m，$N=9$；全样本 $N=41$ 为 -366 m） | 边界层干空气夹卷稀释效应及站场水平距离差异 |
 
 ---
 
@@ -51,18 +52,20 @@ cloud-height-thermodynamics/
 │       ├── soundings_2026_summary.csv         # 1337 次探空地面参数与实测云高汇总
 │       ├── soundings_2026_modeled.csv         # 叠加模型精确解、Espy 解、Bolton 解与 EL 诊断结果
 │       ├── table1_representative_cases.csv    # 论文表 1 代表性真实个例数据
-│       └── fig3_selected_profiles.csv         # 论文图 3(a)(b) 所用两条完整实测垂直廓线
+│       ├── fig3_selected_profiles.csv         # 论文图 3(a)(b) 所用两条完整实测垂直廓线（含冰面有效 RH）
+│       └── verification_report.json           # 自动导出的运行环境版本与原始数据 SHA-256 核验报告
 ├── scripts/
-│   ├── 01_fetch_data.py                       # 原始数据下载、SHA-256 校验与压高方程插补预处理
-│   ├── 02_thermo_model.py                     # 湿空气绝热抬升核心求解器与 Romps (2017) 交叉检验
-│   └── 03_make_figures.py                     # 生成全部 4 幅矢量 PDF 图与统计摘要
+│   ├── 01_fetch_data.py                       # 原始数据校验、完整 WR95 三判据识别与整点 METAR 同步配对
+│   ├── 02_thermo_model.py                     # 湿空气绝热抬升核心求解器、解析解检验与配对误差统计
+│   └── 03_make_figures.py                     # 生成全部 4 幅矢量 PDF 图、自动导出表 1 LaTeX 源码与校验报告
 ├── figures/                                   # 模型数值模拟与实测数据绘制的 4 幅高清矢量图
 │   ├── fig1_mechanism.pdf / .png              # 图 1: T-z 热力学相变抬升机理图
 │   ├── fig2_lcl_sensitivity.pdf / .png        # 图 2: T0-RH0 对 LCL 的影响与 Espy 公式误差场
-│   ├── fig3_station_validation.pdf / .png     # 图 3: 成京双站真实探空廓线与全年分季节箱线对比
-│   └── fig4_cloud_top_el.pdf / .png           # 图 4: 环境递减率与地表湿度对云顶 EL 的敏感性
+│   ├── fig3_station_validation.pdf / .png     # 图 3: 成京双站真实探空廓线与分季节箱线/离群点对比
+│   └── fig4_cloud_top_el.pdf / .png           # 图 4: 环境递减率与地表湿度对浮力平衡云顶 EL 的敏感性
 └── latex/
-    ├── main.tex                               # 中文双栏 LaTeX 论文源码 (ctexart + gbt7714)
+    ├── main.tex                               # 中文双栏 LaTeX 论文主源码 (ctexart + gbt7714)
+    ├── table1_rows.tex                        # 由 03_make_figures.py 自动生成的表 1 通栏三线表源码
     ├── references.bib                         # 经核实的 14 篇权威参考文献 BibTeX 数据库（含全部官方 DOI）
     └── main.pdf                               # 编译生成的最终课程论文 PDF（严格 5 页双栏铺满）
 ```
@@ -71,8 +74,8 @@ cloud-height-thermodynamics/
 
 ## 四、一键复现指南
 
-### 1. Python 环境依赖
-仅需 Python 3.9+ 及科学计算基础库 `numpy`、`scipy`、`matplotlib`：
+### 1. Python 与编译环境依赖
+仅需 Python 3.9+ 及科学计算基础库 `numpy`、`scipy`、`matplotlib`（本文验证环境：`Python 3.9.0`、`numpy 2.0.2`、`scipy 1.13.1`、`matplotlib 3.9.4`、LaTeX 引擎 `Tectonic 0.17.0 / XeTeX`，详见 `data/processed/verification_report.json`）：
 ```bash
 pip install numpy scipy matplotlib
 ```

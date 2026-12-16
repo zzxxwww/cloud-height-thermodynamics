@@ -1,0 +1,88 @@
+{
+  "environment": {
+    "python": "3.9.0",
+    "platform": "Windows-10-10.0.26100-SP0",
+    "numpy": "2.0.2",
+    "scipy": "1.13.1",
+    "matplotlib": "3.9.4"
+  },
+  "raw_data_sha256_all_verified": true,
+  "raw_files": [
+    {
+      "filename": "igra2-data-format.txt",
+      "size_bytes": 13740,
+      "sha256_match": true
+    },
+    {
+      "filename": "CHM00056187-data-beg2026.txt.zip",
+      "size_bytes": 2303256,
+      "sha256_match": true
+    },
+    {
+      "filename": "ZUUU_metar_2026.csv",
+      "size_bytes": 976293,
+      "sha256_match": true
+    },
+    {
+      "filename": "CHM00054511-data-beg2026.txt.zip",
+      "size_bytes": 2698235,
+      "sha256_match": true
+    },
+    {
+      "filename": "ZBAA_metar_2026.csv",
+      "size_bytes": 921360,
+      "sha256_match": true
+    }
+  ],
+  "total_soundings": 1337,
+  "table1_cases": [
+    {
+      "label": "成都温江-盆地层积低云",
+      "datetime_utc": "2026-03-16T12Z",
+      "z_lcl_exact_m": 491.6,
+      "wr95_base_m": 842.0,
+      "wr95_top_m": 3710.0,
+      "metar_lowest_m": 792.5
+    },
+    {
+      "label": "成都温江-夏季对流云",
+      "datetime_utc": "2026-06-24T12Z",
+      "z_lcl_exact_m": 884.7,
+      "wr95_base_m": 766.0,
+      "wr95_top_m": 4419.0,
+      "metar_lowest_m": 792.5
+    },
+    {
+      "label": "北京南郊-夏季季风低云",
+      "datetime_utc": "2026-06-15T12Z",
+      "z_lcl_exact_m": 566.8,
+      "wr95_base_m": 560.0,
+      "wr95_top_m": 904.0,
+      "metar_lowest_m": 792.5
+    },
+    {
+      "label": "北京南郊-干冷季高云底",
+      "datetime_utc": "2026-02-28T00Z",
+      "z_lcl_exact_m": 1048.0,
+      "wr95_base_m": 947.0,
+      "wr95_top_m": 2662.0,
+      "metar_lowest_m": 1005.8
+    },
+    {
+      "label": "北京南郊-逆温盖帽低云",
+      "datetime_utc": "2026-02-25T12Z",
+      "z_lcl_exact_m": 635.9,
+      "wr95_base_m": 682.0,
+      "wr95_top_m": 1577.0,
+      "metar_lowest_m": 1219.2
+    },
+    {
+      "label": "北京南郊-强逆温晴空",
+      "datetime_utc": "2026-01-01T00Z",
+      "z_lcl_exact_m": 770.7,
+      "wr95_base_m": null,
+      "wr95_top_m": null,
+      "metar_lowest_m": null
+    }
+  ]
+}

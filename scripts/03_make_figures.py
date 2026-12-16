@@ -10,17 +10,23 @@
 """
 
 import csv
+import hashlib
 import importlib.util
 import json
 import os
+import platform
+import sys
 import numpy as np
+import scipy
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAW_DIR = os.path.join(BASE_DIR, "data", "raw")
 PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
 FIG_DIR = os.path.join(BASE_DIR, "figures")
+LATEX_DIR = os.path.join(BASE_DIR, "latex")
 
 # 动态加载 02_thermo_model.py
 spec = importlib.util.spec_from_file_location(
@@ -132,9 +138,9 @@ def make_fig1_mechanism():
 
     ax.scatter([t_el_c], [z_el_km], color="#991b1b", zorder=6, s=28)
     ax.annotate(
-        f"理论云顶 EL ($z_{{\\mathrm{{EL}}}}={z_el_km:.2f}\\ \\mathrm{{km}}$)",
-        xy=(t_el_c, z_el_km), xytext=(t_el_c + 12, z_el_km + 0.85),
-        fontsize=7.3, color="#991b1b",
+        f"浮力平衡云顶 EL ($z_{{\\mathrm{{EL}}}}={z_el_km:.2f}\\ \\mathrm{{km}}$)",
+        xy=(t_el_c, z_el_km), xytext=(t_el_c + 10, z_el_km + 0.85),
+        fontsize=7.2, color="#991b1b",
         arrowprops=dict(arrowstyle="->", color="#991b1b", lw=0.85),
     )
 
@@ -285,17 +291,18 @@ def select_representative_cases(modeled_rows: list, all_profiles: dict):
     case_bj = bj_high_base[0] if bj_high_base else bj_summer[0]
 
     table_cases = []
-    for tag, item in [
-        ("成都温江-盆地层积低云(图3a)", case_cd),
-        ("成都温江-夏季湿润对流云", cd_summer[0] if cd_summer else case_cd),
-        ("北京南郊-夏季季风中低云", bj_summer[0] if bj_summer else case_bj),
-        ("北京南郊-干季高云底(图3b)", case_bj),
-        ("北京南郊-冬季逆温层顶盖帽低云", bj_inv_cloud[0] if bj_inv_cloud else None),
-        ("北京南郊-冬季强逆温抑制晴空", inv_case),
+    for tag, short_tag, item in [
+        ("成都温江-盆地层积低云(图3a)", "成都温江-盆地层积低云", case_cd),
+        ("成都温江-夏季湿润对流云", "成都温江-夏季对流云", cd_summer[0] if cd_summer else case_cd),
+        ("北京南郊-夏季季风中低云", "北京南郊-夏季季风低云", bj_summer[0] if bj_summer else case_bj),
+        ("北京南郊-干季高云底(图3b)", "北京南郊-干冷季高云底", case_bj),
+        ("北京南郊-冬季逆温层顶盖帽低云", "北京南郊-逆温盖帽低云", bj_inv_cloud[0] if bj_inv_cloud else None),
+        ("北京南郊-冬季强逆温抑制晴空", "北京南郊-强逆温晴空", inv_case),
     ]:
         if item is not None:
             cp = dict(item)
             cp["case_label"] = tag
+            cp["table_label"] = short_tag
             table_cases.append(cp)
 
     return case_cd, case_bj, table_cases
@@ -346,18 +353,17 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
             tp_k = tp_k + dp * dtdp
         tp_c[k] = tp_k - 273.15
 
-    zg_rh = np.interp(zg_km, z_agl_km, rh_e)
-    in_cloud = zg_rh >= 87.0
-    if np.any(in_cloud):
-        idx = np.where(in_cloud)[0]
-        splits = np.where(np.diff(idx) > 1)[0] + 1
-        for seg in np.split(idx, splits):
-            if len(seg) >= 1:
-                z_bot = zg_km[seg[0]]
-                z_top = zg_km[seg[-1]]
-                if z_top - z_bot < 0.06:
-                    z_top = z_bot + 0.06
-                ax.axhspan(z_bot, z_top, color="#93c5fd", alpha=0.30, zorder=1)
+    # 严格按完整 Wang & Rossow (1995) 三判据识别出的云层区间绘制阴影，确保图、表与算法完全一致
+    wr_layers_str = (case_row.get("wr95_layers") or "").strip()
+    if wr_layers_str:
+        for seg_str in wr_layers_str.split(";"):
+            seg_clean = seg_str.strip().rstrip("m")
+            if "-" in seg_clean:
+                b_str, t_str = seg_clean.split("-", 1)
+                z_bot = float(b_str) / 1000.0
+                z_top = float(t_str) / 1000.0
+                if z_bot <= 4.2 and z_top >= 0.0:
+                    ax.axhspan(max(0.0, z_bot), min(4.2, max(z_top, z_bot + 0.05)), color="#93c5fd", alpha=0.30, zorder=1)
 
     l1, = ax.plot(t_sub, z_sub, color="#111827", lw=1.55, label="实测气温 $T_e$")
     l2, = ax.plot(td_sub, z_sub, color="#0284c7", lw=1.35, ls="--", label="实测露点 $T_{de}$")
@@ -375,7 +381,7 @@ def plot_single_sounding_panel(ax, case_row: dict, levels: list, panel_title: st
         cov = case_row["metar_lowest_cov"]
         l5 = ax.axhline(m_km, color="#059669", lw=1.3, ls=":", alpha=0.95, label="机场 METAR 云底")
 
-    l6 = ax.fill_between([], [], [], color="#93c5fd", alpha=0.35, label="探空云层 ($\\mathrm{RH}\\geq 87\\%$)")
+    l6 = ax.fill_between([], [], [], color="#93c5fd", alpha=0.35, label="探空云层 (WR95 判据)")
 
     # 在左侧低空完全无曲线空白区直接标注精确高度数值，避免框式图例遮挡高空廓线
     x_txt = t_min + 0.9
@@ -464,14 +470,16 @@ def make_fig3_station_validation(modeled_rows: list, all_profiles: dict, case_cd
     ]
 
     bp1 = ax3.boxplot(
-        data_cd, positions=pos_cd, widths=0.62, patch_artist=True, showfliers=False,
+        data_cd, positions=pos_cd, widths=0.62, patch_artist=True, showfliers=True,
+        flierprops=dict(marker="o", markersize=2.0, markerfacecolor="none", markeredgecolor="#1d4ed8", markeredgewidth=0.55, alpha=0.55),
         medianprops=dict(color="#1e3a8a", lw=1.4),
         boxprops=dict(facecolor="#93c5fd", edgecolor="#1d4ed8", lw=0.85, alpha=0.88),
         whiskerprops=dict(color="#1d4ed8", lw=0.85),
         capprops=dict(color="#1d4ed8", lw=0.85),
     )
     bp2 = ax3.boxplot(
-        data_bj, positions=pos_bj, widths=0.62, patch_artist=True, showfliers=False,
+        data_bj, positions=pos_bj, widths=0.62, patch_artist=True, showfliers=True,
+        flierprops=dict(marker="o", markersize=2.0, markerfacecolor="none", markeredgecolor="#c2410c", markeredgewidth=0.55, alpha=0.55),
         medianprops=dict(color="#7c2d12", lw=1.4),
         boxprops=dict(facecolor="#fdba74", edgecolor="#c2410c", lw=0.85, alpha=0.88),
         whiskerprops=dict(color="#c2410c", lw=0.85),
@@ -480,14 +488,14 @@ def make_fig3_station_validation(modeled_rows: list, all_profiles: dict, case_cd
 
     ax3.set_xticks(np.arange(len(seasons)) * 2.4)
     ax3.set_xticklabels([s[0] for s in seasons])
-    ax3.set_ylim(0, 3.3)
+    ax3.set_ylim(0, 4.75)
     ax3.set_ylabel("理论云底高度 $z_{\\mathrm{LCL}}$ (km)")
-    ax3.set_title("(c) 2026 年双站分季节 LCL 分布\n(箱体: IQR，横线: 中位数)", fontsize=8.3, pad=4)
+    ax3.set_title("(c) 2026 观测期双站分季节 LCL 分布\n(箱体: IQR，圆点: 离群值)", fontsize=8.1, pad=4)
     ax3.grid(True, axis="y", linestyle=":")
     ax3.legend(
         [bp1["boxes"][0], bp2["boxes"][0]],
         ["成都温江 ($N=671$)", "北京南郊 ($N=666$)"],
-        loc="upper left", frameon=True, framealpha=0.92, fontsize=7.0,
+        loc="upper right", frameon=True, framealpha=0.92, fontsize=6.85,
     )
 
     save_both(fig, "fig3_station_validation")
@@ -554,11 +562,146 @@ def make_fig4_cloud_top_el():
     ax.set_xlim(4.2, 9.2)
     ax.set_ylim(0, 14.7)
     ax.set_xlabel("对流层环境温度递减率 $\\Gamma_e$ ($\\mathrm{K/km}$)")
-    ax.set_ylabel("理论对流云顶高度 $z_{\\mathrm{EL}}$ (km)")
+    ax.set_ylabel("浮力平衡云顶高度 $z_{\\mathrm{EL}}$ (km)")
     ax.grid(True, linestyle=":")
     ax.legend(loc="lower right", frameon=True, framealpha=0.94, fontsize=6.8, borderpad=0.3)
 
     save_both(fig, "fig4_cloud_top_el")
+
+
+def compute_capping_inversion_c(levels: list, z_top_m: float) -> float:
+    """直接从实测探空廓线计算云顶 z_top_m 附近 [z_top-100 m, z_top+500 m] 的封顶逆温温跃 ΔT (°C)"""
+    near_top = [lv["t_c"] for lv in levels if z_top_m - 100.0 <= lv["z_agl"] <= z_top_m + 60.0]
+    above_top = [lv["t_c"] for lv in levels if z_top_m <= lv["z_agl"] <= z_top_m + 500.0]
+    if not near_top or not above_top:
+        return 0.0
+    return max(0.0, max(above_top) - min(near_top))
+
+
+def export_table1_latex_and_report(table_cases: list, modeled_rows: list, all_profiles: dict):
+    """
+    自动导出表 1 的 LaTeX 行文件 (latex/table1_rows.tex) 与全流程校验摘要 (data/processed/verification_report.json)，
+    消除手工转录误差并记录运行环境与原始数据 SHA-256 核验结果。
+    """
+    os.makedirs(LATEX_DIR, exist_ok=True)
+    tex_lines = []
+    for c in table_cases:
+        dt_short = f"{c['datetime_utc'][5:10]} {c['datetime_utc'][11:14]}"
+        t0_val = float(c["t0_c"])
+        td0_val = float(c["td0_c"])
+        t0_str = f"{t0_val:.1f}" if t0_val >= 0 else f"$-${abs(t0_val):.1f}"
+        td0_str = f"{td0_val:.1f}" if td0_val >= 0 else f"$-${abs(td0_val):.1f}"
+        if c["wr95_base_m"] not in (None, "", "None") and c["wr95_top_m"] not in (None, "", "None"):
+            wr_str = f"${float(c['wr95_base_m']):.0f} \\sim {float(c['wr95_top_m']):.0f}$"
+        else:
+            wr_str = "无云层检出"
+
+        # 格式化 METAR 实测云底与层结特征列
+        mlayers = (c.get("metar_layers") or "").strip()
+        if mlayers:
+            parts = []
+            for item in mlayers.split(";"):
+                if ":" in item:
+                    cov, hm = item.split(":", 1)
+                    parts.append(f"\\texttt{{{cov}}} {hm.rstrip('m')} m")
+            metar_base_tex = "; ".join(parts)
+        else:
+            metar_base_tex = f"\\texttt{{{c.get('metar_lowest_cov') or 'CAVOK'}}}"
+
+        lbl = c["table_label"]
+        if "盆地层积低云" in lbl:
+            note = f"{metar_base_tex}（图 3a，混合层夹卷抬升）"
+        elif "夏季对流云" in lbl and c.get("z_el_obs_m") not in (None, "", "None"):
+            note = f"{metar_base_tex}（平衡 EL {float(c['z_el_obs_m'])/1000.0:.1f} km）"
+        elif "夏季季风低云" in lbl and c.get("z_el_obs_m") not in (None, "", "None"):
+            note = f"{metar_base_tex}（多层云，EL {float(c['z_el_obs_m'])/1000.0:.1f} km）"
+        elif "干冷季高云底" in lbl:
+            note = f"{metar_base_tex}（图 3b，冰面饱和云层）"
+        elif "逆温盖帽低云" in lbl:
+            prof_lv = all_profiles[c["station_id"]][c["datetime_utc"]]
+            cap_dt = compute_capping_inversion_c(prof_lv, float(c["wr95_top_m"]))
+            z_top_km = float(c["wr95_top_m"]) / 1000.0
+            note = f"{metar_base_tex}（${z_top_km:.1f}\\ \\mathrm{{km}}$ 处 $+{cap_dt:.1f}\\,^\\circ\\mathrm{{C}}$ 逆温顶）"
+        else:
+            note = f"{metar_base_tex}（贴地辐射逆温抑制抬升）"
+
+        row_tex = (
+            f"    {lbl} & {dt_short} & {float(c['p0_hpa']):.1f} & {t0_str} & {td0_str} & "
+            f"{float(c['rh0_pct']):.1f} & {float(c['z_lcl_romps_m']):.1f} & {float(c['z_lcl_espy_m']):.1f} & "
+            f"{wr_str} & {note} \\\\"
+        )
+        tex_lines.append(row_tex)
+
+    header_tex = [
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcccccccc@{}}",
+        r"  \toprule",
+        r"  \multirow{2}{*}{测站与天气类型} & 2026 时次 & $p_0$ & $T_0$ & $T_{d0}$ & $\mathrm{RH}_0$ & 精确 $z_{\mathrm{LCL}}$ & Espy $z_{\mathrm{LCL}}$ & WR95 云层 & \multirow{2}{*}{邻近机场 METAR 实测云底与层结特征} \\",
+        r"   & (UTC) & (hPa) & ($^\circ\mathrm{C}$) & ($^\circ\mathrm{C}$) & (\%) & (m) & (m) & (m) &  \\",
+        r"  \midrule",
+    ]
+    footer_tex = [
+        r"  \bottomrule",
+        r"\end{tabular*}",
+    ]
+    table1_tex_path = os.path.join(LATEX_DIR, "table1_rows.tex")
+    with open(table1_tex_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(header_tex + tex_lines + footer_tex) + "\n")
+    print(f"Saved auto-generated LaTeX Table 1 -> {table1_tex_path}")
+
+    # 校验 data/raw/manifest.json 中全部原始文件 SHA-256
+    manifest_path = os.path.join(RAW_DIR, "manifest.json")
+    raw_checks = []
+    all_ok = True
+    if os.path.exists(manifest_path):
+        with open(manifest_path, "r", encoding="utf-8") as mf:
+            manifest = json.load(mf)
+        for src in manifest.get("sources", []):
+            fp = os.path.join(RAW_DIR, src["filename"])
+            if os.path.exists(fp):
+                h = hashlib.sha256()
+                with open(fp, "rb") as rf:
+                    for chunk in iter(lambda: rf.read(65536), b""):
+                        h.update(chunk)
+                actual_sha = h.hexdigest()
+                ok = (actual_sha == src["sha256"]) and (os.path.getsize(fp) == src["size_bytes"])
+            else:
+                actual_sha = None
+                ok = False
+            all_ok = all_ok and ok
+            raw_checks.append({
+                "filename": src["filename"],
+                "size_bytes": src["size_bytes"],
+                "sha256_match": ok,
+            })
+
+    report = {
+        "environment": {
+            "python": sys.version.split()[0],
+            "platform": platform.platform(),
+            "numpy": np.__version__,
+            "scipy": scipy.__version__,
+            "matplotlib": matplotlib.__version__,
+        },
+        "raw_data_sha256_all_verified": all_ok,
+        "raw_files": raw_checks,
+        "total_soundings": len(modeled_rows),
+        "table1_cases": [
+            {
+                "label": c["table_label"],
+                "datetime_utc": c["datetime_utc"],
+                "z_lcl_exact_m": float(c["z_lcl_romps_m"]),
+                "wr95_base_m": float(c["wr95_base_m"]) if c["wr95_base_m"] not in (None, "", "None") else None,
+                "wr95_top_m": float(c["wr95_top_m"]) if c["wr95_top_m"] not in (None, "", "None") else None,
+                "metar_lowest_m": float(c["metar_lowest_m"]) if c["metar_lowest_m"] not in (None, "", "None") else None,
+            }
+            for c in table_cases
+        ],
+    }
+    report_path = os.path.join(PROC_DIR, "verification_report.json")
+    with open(report_path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print(f"Saved pipeline verification report -> {report_path} (SHA-256 all verified: {all_ok})")
 
 
 def main():
@@ -588,14 +731,17 @@ def main():
     fig3_prof_csv = os.path.join(PROC_DIR, "fig3_selected_profiles.csv")
     with open(fig3_prof_csv, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
-        writer.writerow(["station_id", "datetime_utc", "p_hpa", "z_msl_m", "z_agl_m", "t_c", "td_c", "rh_pct"])
+        writer.writerow(["station_id", "datetime_utc", "p_hpa", "z_msl_m", "z_agl_m", "t_c", "td_c", "rh_pct", "rh_eff_pct"])
         for stn, c_row in [("CHM00056187", case_cd), ("CHM00054511", case_bj)]:
             for lv in all_profiles[stn][c_row["datetime_utc"]]:
                 writer.writerow([
                     stn, c_row["datetime_utc"],
                     round(lv["p_hpa"], 1), round(lv["z_msl"], 1), round(lv["z_agl"], 1),
-                    round(lv["t_c"], 2), round(lv["td_c"], 2), round(lv["rh_pct"], 1)
+                    round(lv["t_c"], 2), round(lv["td_c"], 2), round(lv["rh_pct"], 1),
+                    round(lv.get("rh_eff_pct", lv["rh_pct"]), 1),
                 ])
+
+    export_table1_latex_and_report(table_cases, modeled_rows, all_profiles)
 
     print("\n=== 表 1 代表性真实探空与机场 METAR 对比个例 ===")
     for c in table_cases:
